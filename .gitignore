@@ -1,0 +1,7 @@
+.env
+data/
+plans/
+.venv/
+__pycache__/
+.ipynb_checkpoints/
+*.tmp

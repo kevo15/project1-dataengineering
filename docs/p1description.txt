@@ -1,0 +1,167 @@
+You’ve made it to the next step in your quest for knowledge! In this challenge, you will develop and present a development project. Below you'll be given project requirements and will need to design and develop an enterprise solution. This exercise will better prepare you for the real-world project! 
+
+Note: You must upload your project artifacts to a publicly-accessible GitHub URL (or message your instructor to add them to a private repo) on this assignment page to earn credit.
+
+What We're Looking For
+
+Technical Architecture and Design
+User Interface and Experience
+Functional and Non-Functional Requirements Met
+Structured Development Approach
+Financial Data Pipeline
+Project Overview
+You are a data engineering contractor for an analytics firm that specializes in modernizing data infrastructure. They have signed a group of new clients across the financial sector, and each engineer on the team has been given a different one. Your client’s data does not arrive as files. It sits behind one or two public APIs, raw and uncleaned, exactly as the source system publishes it.
+
+Your client needs that data pulled in, cleaned, modeled, and loaded into a relational database so their analysts can answer real business questions. Your job is to design and build an end-to-end pipeline that calls the API, moves the data through a structured medallion architecture (Bronze → Silver → Gold), loads the Gold layer into SQL Server, and finishes with SQL views, analysis written in SQL, and charts built in Python.
+
+Your Data Source
+You will receive an individual project brief. It tells you:
+
+Who your client is and what they care about.
+Which API or APIs hold their data, with links to the documentation and example requests.
+A suggested scope: how much data to pull so the project stays a sensible size.
+The questions your client wants answered. These questions are the target. Your Gold layer and your SQL views exist to answer them.
+The brief does not tell you what is messy in the raw data. Finding that out is part of the job: explore what you pulled before you plan your cleaning.
+
+Working With a Live API
+Read the documentation before you write code. Know how to sign in (if at all), how results are split across pages, and what limits apply.
+Pull once, save it, then work from the saved copy. Do not call the API every time you test a cleaning step.
+Respect the limits. Pause between calls. If the API tells you to slow down, slow down.
+Keep secrets out of your code. If your API needs a key, it must not appear in a notebook or in GitHub.
+Live data changes. The same request can return different rows tomorrow, so always record when you pulled the data.
+Your Client’s Business Calendar
+Your client does not run on the plain January-to-December calendar. Like most companies, it has its own fiscal year, its own list of holidays, and a fixed number of working days after each month ends to close the books. Its finance team publishes all of this through an internal business calendar API. Some of the questions in your brief can only be answered with it: they are the ones whose first steps mention the business calendar API. A standard holiday list or a January fiscal year will give the wrong answers.
+
+Released Later in the Project
+The business calendar API is not available yet. Your instructor will release it later in the project, along with its address, its full documentation, and a personal API key for each engineer. Until then, plan for it: your Solution Design Document should say how the calendar will join to your data. When it arrives, treat it like your other source. Ingest it with Ingest.ipynb, save the responses to Bronze, and keep your key out of your notebooks.
+
+The API will cover every date from July 2000 to June 2028 through four endpoints. These are the fields each one will offer.
+
+Days (/v1/days) — one row per calendar date
+What it tells you	Fields
+The date itself	calendar_date, calendar_year, calendar_month, day_of_week, day_of_week_number
+Where the date falls in your client’s fiscal year	fiscal_year, fiscal_quarter, fiscal_period, fiscal_quarter_name, fiscal_period_name
+Whether the business is open	is_weekend, is_holiday, holiday_name, is_business_day
+Counting business days	business_day_of_period, business_day_index, previous_business_day, next_business_day
+The last business day of each month, quarter, and year	is_last_business_day_of_period, is_last_business_day_of_quarter, is_last_business_day_of_fiscal_year
+The month-end close	close_for_period, close_workday, is_close_deadline
+A period is one fiscal month. business_day_index is a running count of business days, so subtracting two dates’ values gives the number of business days between them.
+
+Periods, Fiscal Years, and Holidays
+Endpoint	One row per	Fields
+Periods (/v1/periods)	Fiscal month	fiscal_year, fiscal_quarter, fiscal_period, fiscal_period_name, calendar_month_name, period_start_date, period_end_date, calendar_days, business_days, holidays, first_business_day, last_business_day, close_type, close_workdays_allowed, close_start_date, close_deadline_date
+Fiscal years (/v1/fiscal-years)	Fiscal year	fiscal_year, fiscal_year_name, start_date, end_date, calendar_days, business_days, holidays, first_business_day, last_business_day, year_end_close_deadline
+Holidays (/v1/holidays)	Holiday or unscheduled closure	holiday_name, holiday_type, actual_date, observed_date, fiscal_year, reason
+The documentation released with the API will explain every field, along with paging and limits.
+
+The Pipeline at a Glance
+Data moves through the pipeline when you run a set of Jupyter notebooks in order. Each notebook reads from one layer and writes to the next.
+
+Step	Notebook	Reads from	Writes to	What it does
+1	Ingest.ipynb	Your API(s), and the business calendar API once it is released	Bronze (local files)	Calls the API, handles paging and limits, and saves every response exactly as it arrived.
+2	bronzeToSilver.ipynb	Bronze	Silver (local files)	Cleans the data, fixes data types, removes duplicates, and splits it into normalized tables.
+3	silverToGold.ipynb	Silver	Gold (local files)	Joins and aggregates the Silver tables into tables shaped around your client’s questions.
+4	goldToSQL.ipynb
+or goldToSQL.sql	Gold (local files)	SQL Server	Creates the tables, loads the Gold layer, and creates your lookup tables and views.
+5	SQL analysis script
++ analytics notebook	SQL Server views	Answers and charts	Answers the client’s questions in SQL, then reads the views into Python to build visuals.
+Step 4 may be a notebook or a plain SQL script. The choice is yours.
+
+Medallion Architecture Requirements
+Your pipeline must follow a three-layer medallion architecture. The Bronze, Silver, and Gold layers all live on your local file system as structured files. The Gold layer is also loaded into a SQL Server database hosted on your own machine.
+
+Bronze Layer — Raw Ingestion
+The API’s responses saved exactly as they arrived (JSON or CSV), with nothing renamed, fixed, or dropped. Bronze is your system of record. If a later step goes wrong, you rebuild from Bronze without calling the API again. Organize the files so that the source, the endpoint, and the ingestion date are obvious from the folder path. Running Ingest.ipynb a second time must add a new dated pull. It must never overwrite an earlier one.
+
+ 
+Silver Layer — Cleaned & Normalized
+Cleaned, validated, and normalized data. This is where you flatten nested responses, enforce data types, handle nulls and duplicates, standardize formats (dates, codes, names), and split the data into related tables with clear keys. You decide the data model: which tables to create, how far to normalize them, and how they relate. Explain your choices in your Solution Design Document. The Silver layer should be a well-structured, trustworthy version of the source that could support any downstream use, not only the questions in your brief.
+
+ 
+Gold Layer — Denormalized & Aggregated (Local Files + SQL Server)
+Purpose-built, denormalized and pre-aggregated tables shaped around your client’s questions. Think fact and dimension tables and summary tables that let an analyst answer a question without writing complex joins. The Gold layer is saved as local files and loaded into your local SQL Server database.
+
+In SQL Server: Views, Analysis, and Visuals
+Loading the Gold layer is not the finish line. Your client’s analysts work in SQL, so the database has to be ready for them.
+
+Lookup tables for coded or categorical values, so no one has to memorize what a code means.
+At least 3 views that surface meaningful aggregations of the data. Each view should help answer one or more of your client’s questions.
+Analysis in SQL. Write the queries that answer your client’s questions and save them as a script. The answers come from SQL, not from pandas.
+Visuals in Python. A separate analytics notebook connects to SQL Server, reads from your views, and builds the charts. It does not read the Gold files directly.
+Phase 1
+Solution Design Document
+Before building the pipeline, you will write a Solution Design Document that shows you understand your API and your data and have a clear plan. The first version must be submitted and approved by your instructor before development begins. Expect to make a few small test calls to your API while you write it.
+
+The Solution Design Document is a living document. Your design will change as you build and learn more about your data. When it does, update the document so it always matches your pipeline. You will submit the final version with your project. The document should address the following:
+
+1 — Data Summary
+Which API(s) and which endpoints will you use? How do you sign in, how are results split across pages, and what limits apply?
+What does a raw response look like (format and structure)? Roughly how many records will you pull, and for what scope (dates, regions, organizations)?
+Describe the fields you plan to keep. Provide a statistical summary of the numerical fields from a sample pull (counts, distributions, ranges).
+Detail your data cleaning methodology:
+How will you handle errors, nulls, duplicates, and outliers?
+What quality standards will you enforce for your Silver layer data?
+Does the data need to be combined with any other source? If so, what and why?
+How will your client’s business calendar join to your data? Name the date (or year) field you will match on and the calendar fields you expect to use.
+2 — Proposed Solution
+An architecture diagram of your whole solution: how data moves from your API(s) and the business calendar API through Bronze, Silver, and Gold into SQL Server, and on to your views, analysis, and charts. Show which notebook or script performs each step.
+An Entity Relationship Diagram (ERD) for your Silver layer and another for your Gold layer, with a short explanation of the data model you chose for each and why.
+A description of your Gold layer design: what tables and views exist, how are they denormalized, and which client question does each one answer?
+Your file and folder structure for the Bronze, Silver, and Gold layers on disk.
+*Your strategy for organizing repeated pulls (for example by ingestion date, or by the period each request covers).
+3 — Use Case
+Your Client’s Questions
+Your brief lists the questions your client wants answered. State which ones you will answer and how.
+
+Your Gold layer and views must answer at least 4 of the questions in your brief. You may swap in questions of your own if your instructor approves them in your Solution Design Document.
+
+Whatever you choose, you must pull enough data to make a real comparison (across time, across places, or across organizations) unless your instructor approves otherwise. A single day or a single record is not a pipeline.
+
+Phase 2
+Pipeline Development
+Once the first version of your Solution Design Document is approved, you will build the pipeline using Python and SQL. There is no requirement for automated orchestration. You run the notebooks by hand, in order. Your code should be modular, well-documented, and structured so that each stage of the pipeline (ingest, clean, aggregate, load) can be run on its own.
+
+Audit Logging Requirement
+Bastion Analytics has a legal requirement to maintain a copy of the dataset at every stage of transformation. You must also maintain a transformation log that records every operation performed on the data, including: timestamp, input file/table, output file/table, a description of the action taken, and who performed it. API calls count: log what you requested and how many records came back.
+
+ 
+Idempotency Requirement
+Every step after ingestion must be idempotent: running it again on the same input must leave exactly the same result as running it once. Running bronzeToSilver.ipynb, silverToGold.ipynb, or your goldToSQL step a second time must not add duplicate rows, double any totals, or fail because a file or table already exists. Have each step replace what it wrote last time, or update matching rows, instead of adding new rows on top.
+
+Bronze works differently by design: each run of Ingest.ipynb adds a new dated pull and never overwrites an earlier one. That means the same record can appear in more than one pull, and your Silver step must still produce one clean copy of it. The transformation log is also different: it should record every run. To check your work, run each notebook twice and compare the row counts.
+
+Technical Requirements
+The pipeline is made up of the notebooks named in the table above: Ingest.ipynb, bronzeToSilver.ipynb, silverToGold.ipynb, and goldToSQL.ipynb (or goldToSQL.sql).
+Each notebook must run from top to bottom without manual fixes, and must meet the idempotency requirement above.
+Ingest.ipynb must handle paging, limits, and failed calls. If a pull does not finish, it should say so clearly. It must never quietly save half the data as if it were complete.
+Your transformed Gold layer data will be loaded into a local SQL Server database.
+Your loading logic should be written so that switching the target database (e.g., from SQL Server to PostgreSQL) would require minimal code changes.
+Your SQL database must include lookup tables (for coded/categorical values) and at least 3 views that surface meaningful aggregations of the data.
+API keys, passwords, and connection details must not be typed into your notebooks. Load them from an environment variable or a settings file that is not uploaded.
+Deliverables
+Final Submission
+Your final project submission consists of five components:
+
+Solution Design Document — The final version of your living design document, updated to match what you actually built. It must include your architecture diagram and the ERDs for your Silver and Gold layers.
+ETL Notebooks — The four pipeline notebooks that implement the full API → Bronze → Silver → Gold → SQL Server flow. Code should be clean, commented, and structured so that a larger pull from the same API could be processed end-to-end without rewriting it.
+SQL Scripts — The script that creates your views, and the script of analysis queries that answer your client’s questions.
+Analytics Notebook — A separate notebook that connects to your SQL Server database, reads from your views, and shows how your pipeline answers your client’s questions. Include visualizations and a written interpretation of your findings.
+Presentation — A walkthrough of your completed solution covering: your client and API, your architectural decisions, a demo of the pipeline and its functional components, and the key answers from your Gold layer.
+Constraints & Notes
+Important Notes
+You are not expected to pull everything your API offers. Stay within the scope in your brief, or the one approved in your Solution Design Document. However, your code must be written so that a larger pull (more dates, more regions) is a change of settings, not a rewrite.
+All three layers of the medallion architecture (Bronze, Silver, Gold) must exist on your local system. Only the Gold layer is loaded into SQL Server.
+No automated scheduling or orchestration tools are required. Pipelines are executed manually via notebooks.
+Your development stack is Python + SQL. Use libraries appropriate for data engineering as needed (e.g., requests, pandas, pyodbc, sqlalchemy, etc.).
+
+- Does the data this API provides have the information to answer the business questions?
+    - If not, what additional data is needed and is that available?
+- How much data is needed to answer the business questions?
+- How can the ingestion.ipynb notebook be structured so that it could be automated?
+- What metadata will you be including in your bronze layer and how are you adding it [structure/schema-wise]
+- How can you make ingestion.ipynb "portable"?
+- How can you make ingestion.ipynb idempotent?
+
+Handle rate limit gracefully
+Make sure notebook is idempotent, so if it stops mid way through and continues its the same as if it never stopped
+log everything. Every ingestion should be logged and what is changed should be logged
