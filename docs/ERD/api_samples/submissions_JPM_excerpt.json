@@ -1,0 +1,206 @@
+{
+  "_note": "Excerpt of submissions for JPMorgan (pull 2026-12-01T093846). Real file: 26,745 filings in recent; 4 shown (2 x 424B2, a 10-Q, a 10-K). filings.files truncated to 2 of 72.",
+  "cik": "0000019617",
+  "entityType": "operating",
+  "sic": "6021",
+  "sicDescription": "National Commercial Banks",
+  "ownerOrg": "02 Finance",
+  "insiderTransactionForOwnerExists": 1,
+  "insiderTransactionForIssuerExists": 1,
+  "name": "JPMORGAN CHASE & CO",
+  "tickers": [
+    "JPM",
+    "JPM-PC",
+    "AMJB",
+    "JPM-PD",
+    "JPM-PJ",
+    "JPM-PK",
+    "JPM-PL",
+    "JPM-PM",
+    "VYLD"
+  ],
+  "exchanges": [
+    "NYSE",
+    "NYSE",
+    "NYSE",
+    "NYSE",
+    "NYSE",
+    "NYSE",
+    "NYSE",
+    "NYSE",
+    "NYSE"
+  ],
+  "ein": "132624428",
+  "lei": null,
+  "description": "",
+  "website": "",
+  "investorWebsite": "",
+  "category": "Large accelerated filer",
+  "fiscalYearEnd": "1231",
+  "stateOfIncorporation": "DE",
+  "stateOfIncorporationDescription": "DE",
+  "addresses": {
+    "mailing": {
+      "street1": "270 PARK AVENUE",
+      "street2": null,
+      "city": "NEW YORK",
+      "stateOrCountry": "NY",
+      "zipCode": "10017",
+      "stateOrCountryDescription": "NY",
+      "isForeignLocation": 0,
+      "foreignStateTerritory": null,
+      "country": null,
+      "countryCode": null
+    },
+    "business": {
+      "street1": "270 PARK AVENUE",
+      "street2": null,
+      "city": "NEW YORK",
+      "stateOrCountry": "NY",
+      "zipCode": "10017",
+      "stateOrCountryDescription": "NY",
+      "isForeignLocation": null,
+      "foreignStateTerritory": null,
+      "country": null,
+      "countryCode": null
+    }
+  },
+  "phone": "2122706000",
+  "flags": "",
+  "formerNames": [
+    {
+      "name": "JPMORGAN CHASE & CO",
+      "from": "2009-02-02T00:00:00.000Z",
+      "to": "2026-12-01T00:00:00.000Z"
+    },
+    {
+      "name": "J P MORGAN CHASE & CO",
+      "from": "2001-02-08T00:00:00.000Z",
+      "to": "2011-10-06T00:00:00.000Z"
+    },
+    {
+      "name": "CHASE MANHATTAN CORP /DE/",
+      "from": "1996-10-17T00:00:00.000Z",
+      "to": "2000-11-21T00:00:00.000Z"
+    },
+    {
+      "name": "CHEMICAL BANKING CORP",
+      "from": "1994-02-02T00:00:00.000Z",
+      "to": "1996-03-28T00:00:00.000Z"
+    }
+  ],
+  "filings": {
+    "recent": {
+      "accessionNumber": [
+        "0001213900-26-125283",
+        "0001213900-26-125281",
+        "0001628280-26-069523",
+        "0001628280-26-054343"
+      ],
+      "filingDate": [
+        "2026-12-01",
+        "2026-12-01",
+        "2026-11-03",
+        "2026-08-06"
+      ],
+      "reportDate": [
+        "",
+        "",
+        "2026-09-30",
+        "2026-06-30"
+      ],
+      "acceptanceDateTime": [
+        "2026-12-01T15:32:26.000Z",
+        "2026-12-01T15:30:02.000Z",
+        "2026-11-03T21:17:12.000Z",
+        "2026-08-06T20:19:03.000Z"
+      ],
+      "act": [
+        "33",
+        "33",
+        "34",
+        "34"
+      ],
+      "form": [
+        "424B2",
+        "424B2",
+        "10-Q",
+        "10-Q"
+      ],
+      "fileNumber": [
+        "333-293684",
+        "333-293684",
+        "001-05805",
+        "001-05805"
+      ],
+      "filmNumber": [
+        "261614827",
+        "261614822",
+        "261517706",
+        "261249411"
+      ],
+      "items": [
+        "",
+        "",
+        "",
+        ""
+      ],
+      "core_type": [
+        "424B2",
+        "424B2",
+        "XBRL",
+        "XBRL"
+      ],
+      "size": [
+        2483082,
+        56081,
+        50643765,
+        50707093
+      ],
+      "isXBRL": [
+        0,
+        0,
+        1,
+        1
+      ],
+      "isInlineXBRL": [
+        0,
+        0,
+        1,
+        1
+      ],
+      "isXBRLNumeric": [
+        0,
+        0,
+        1,
+        1
+      ],
+      "primaryDocument": [
+        "ea0314008-01_424b2.htm",
+        "ea0313983-01_424b2.htm",
+        "jpm-20260930.htm",
+        "jpm-20260630.htm"
+      ],
+      "primaryDocDescription": [
+        "PRELIMINARY PRICING SUPPLEMENT",
+        "PRELIMINARY PRICING SUPPLEMENT",
+        "10-Q",
+        "10-Q"
+      ]
+    },
+    "files": [
+      {
+        "name": "CIK0000019617-submissions-001.json",
+        "filingCount": 2108,
+        "filingFrom": "2025-10-30",
+        "filingTo": "2025-11-24"
+      },
+      {
+        "name": "CIK0000019617-submissions-002.json",
+        "filingCount": 2041,
+        "filingFrom": "2025-09-26",
+        "filingTo": "2025-10-28"
+      }
+    ]
+  }
+}

@@ -3,7 +3,7 @@ ipykernel>=6.29
  
 # Data
 numpy>=2.0
-pandas>=2.2,<4
+pandas==3.1.1
 pyarrow>=16.0
  
 # APIs
@@ -16,7 +16,6 @@ seaborn>=0.13
 # MySQL
 sqlalchemy>=2.0
 pymysql>=1.1
-has context menu
 pyodbc>=5.4
 
 python-dotenv

@@ -1,0 +1,98 @@
+{
+  "_note": "Excerpt of companyfacts for JPMorgan (pull 2026-12-01T093846). Real file: ~918 us-gaap tags; only NetIncomeLoss shown, first 3 and last 2 facts.",
+  "cik": 19617,
+  "entityName": "JPMORGAN CHASE & CO",
+  "facts": {
+    "us-gaap": {
+      "NetIncomeLoss": {
+        "label": "Net Income (Loss) Attributable to Parent",
+        "description": "The portion of profit or loss for the period, net of income taxes, which is attributable to the parent.",
+        "units": {
+          "USD": [
+            {
+              "start": "2007-01-01",
+              "end": "2007-12-31",
+              "val": 15365000000,
+              "accn": "0000950123-10-016029",
+              "fy": 2009,
+              "fp": "FY",
+              "form": "10-K",
+              "filed": "2010-02-24",
+              "frame": "CY2007"
+            },
+            {
+              "start": "2008-01-01",
+              "end": "2008-06-30",
+              "val": 4376000000,
+              "accn": "0000950123-09-032832",
+              "fy": 2009,
+              "fp": "Q2",
+              "form": "10-Q",
+              "filed": "2009-08-10"
+            },
+            {
+              "start": "2008-04-01",
+              "end": "2008-06-30",
+              "val": 2003000000,
+              "accn": "0000950123-09-032832",
+              "fy": 2009,
+              "fp": "Q2",
+              "form": "10-Q",
+              "filed": "2009-08-10",
+              "frame": "CY2008Q2"
+            },
+            {
+              "start": "2026-01-01",
+              "end": "2026-09-30",
+              "val": 52954000000,
+              "accn": "0001628280-26-069523",
+              "fy": 2026,
+              "fp": "Q3",
+              "form": "10-Q",
+              "filed": "2026-11-03"
+            },
+            {
+              "start": "2026-07-01",
+              "end": "2026-09-30",
+              "val": 15305000000,
+              "accn": "0001628280-26-069523",
+              "fy": 2026,
+              "fp": "Q3",
+              "form": "10-Q",
+              "filed": "2026-11-03",
+              "frame": "CY2026Q3"
+            }
+          ]
+        }
+      },
+      "Assets": {
+        "label": "Assets",
+        "description": "Sum of the carrying amounts as of the balance sheet date of all assets that are recognized. Assets are probable future economic benefits obtained or controlled by an entity as a result of past transactions or events.",
+        "units": {
+          "USD": [
+            {
+              "end": "2026-06-30",
+              "val": 5015069000000,
+              "accn": "0001628280-26-054343",
+              "fy": 2026,
+              "fp": "Q2",
+              "form": "10-Q",
+              "filed": "2026-08-06",
+              "frame": "CY2026Q2I"
+            },
+            {
+              "end": "2026-09-30",
+              "val": 5091545000000,
+              "accn": "0001628280-26-069523",
+              "fy": 2026,
+              "fp": "Q3",
+              "form": "10-Q",
+              "filed": "2026-11-03",
+              "frame": "CY2026Q3I"
+            }
+          ]
+        }
+      }
+    }
+  }
+}

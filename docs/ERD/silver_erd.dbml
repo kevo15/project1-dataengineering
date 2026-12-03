@@ -1,0 +1,96 @@
+// ---------------------------------------------------------------
+// Company (source: submissions endpoint)
+// ---------------------------------------------------------------
+
+Table company [note: '1 row per bank | 10 rows'] {
+  cik varchar(10) [pk, note: '10-digit zero-padded text, e.g. 0000019617']
+  name varchar(150) [not null, note: 'From submissions, not companyfacts (companyfacts names are inconsistent)']
+  entity_type varchar(20)
+  sic varchar(4)
+  sic_description varchar(100)
+  owner_org varchar(50)
+  category varchar(50)
+  fiscal_year_end varchar(4) [note: 'MMDD, e.g. 1231']
+  state_of_incorporation varchar(2)
+  ein varchar(9)
+  phone varchar(20)
+  insider_transaction_for_owner_exists boolean
+  insider_transaction_for_issuer_exists boolean
+  business_street1 varchar(100) [note: 'Business address; identical to the mailing address for all 10 banks']
+  business_city varchar(50)
+  business_state_or_country varchar(2)
+  business_zip_code varchar(10)
+}
+
+Table company_ticker [note: '1 row per ticker listing | 70 rows'] {
+  cik varchar(10) [ref: > company.cik]
+  ticker varchar(15)
+  exchange varchar(20)
+  indexes {
+    (cik, ticker) [pk]
+  }
+}
+
+// ---------------------------------------------------------------
+// Filings (source: submissions filings.recent, + filings.files later)
+// ---------------------------------------------------------------
+
+Table form_type [note: 'Lookup built by hand from the SEC forms list | 57 codes so far'] {
+  form varchar(20) [pk, note: '10-K, 10-Q, 8-K, 424B2, ...']
+  description varchar(200)
+  is_periodic_report boolean [note: 'true for 10-K, 10-Q and their /A amendments']
+}
+
+Table filing [note: '1 row per filing | 93,316 rows (recent only)'] {
+  accession_number varchar(20) [pk]
+  cik varchar(10) [not null, ref: > company.cik]
+  form varchar(20) [not null, ref: > form_type.form]
+  filing_date date [not null]
+  report_date date [null, note: 'Only 3% filled, but 100% for 10-K/10-Q; needed for question 6']
+  acceptance_datetime datetime
+  act varchar(5) [null]
+  file_number varchar(20) [null]
+  film_number varchar(20) [null]
+  core_type varchar(20)
+  size_bytes int
+  is_xbrl boolean
+  is_inline_xbrl boolean
+  primary_document varchar(100)
+  primary_doc_description varchar(100) [null]
+}
+
+// ---------------------------------------------------------------
+// Concepts and facts (source: companyfacts endpoint)
+// ---------------------------------------------------------------
+
+Table concept [note: '1 row per taxonomy + tag | 2,934 rows'] {
+  taxonomy varchar(20) [note: 'us-gaap, dei, srt, ...']
+  tag varchar(255)
+  label varchar(255) [null]
+  description text [null]
+  indexes {
+    (taxonomy, tag) [pk]
+  }
+}
+
+Table fact [note: '1 row per reported number | 482,593 rows'] {
+  fact_id bigint [pk, note: 'Surrogate key, numbered in key order so reruns give the same IDs']
+  cik varchar(10) [not null, ref: > company.cik]
+  taxonomy varchar(20) [not null]
+  tag varchar(255) [not null]
+  unit varchar(30) [not null, note: 'USD, shares, USD/shares, pure, ...']
+  period_start date [null, note: 'NULL = point-in-time value (e.g. Assets)']
+  period_end date [not null]
+  accession_number varchar(20) [not null, note: 'Logical link to filing; only 19% match until filings.files is ingested']
+  value decimal(28,6) [not null]
+  fiscal_year int [null, note: 'Of the FILING, not of the period']
+  fiscal_period varchar(2) [null, note: 'Of the FILING: Q1-Q4, FY']
+  form varchar(20) [not null, ref: > form_type.form]
+  filed_date date [not null]
+  frame varchar(10) [null, note: 'Only 38% filled, kept for questions 1-2: CY2023Q2, CY2023Q2I (I = instant)']
+  indexes {
+    (cik, taxonomy, tag, unit, period_start, period_end, accession_number) [unique]
+  }
+}
+Ref: fact.(taxonomy, tag) > concept.(taxonomy, tag)
+Ref: fact.accession_number > filing.accession_number
