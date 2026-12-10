@@ -1,0 +1,373 @@
+# Solution Design Document: Big Bank Financials Pipeline (SEC EDGAR)
+
+| | |
+|---|---|
+| Client | A stock research team that compares the ten largest U.S. banks and today copies numbers out of PDF reports by hand |
+| Goal | Pull the banks' reported financials from the SEC EDGAR API, clean and model them through Bronze → Silver → Gold, load Gold into SQL Server, and answer the client's questions with SQL views, SQL analysis and Python charts |
+| Version | 1.0, submitted for approval 2026-12-10 |
+| Status | Bronze ingestion working (3 pulls saved); Silver and Gold designed; SQL not started |
+
+**Detailed design documents** (this SDD summarizes them):
+
+| Document | Contents |
+|---|---|
+| [Architecture](architecture/) | Pipeline diagram and the design decisions behind it |
+| [Silver ERD](ERD/silver/silver_erd.md) and [data dictionary](ERD/silver/silver_data_dictionary.md) | Silver tables, keys, cleaning rules, every column, data problems, numerical summary |
+| [Gold ERD](ERD/gold/gold_erd.md) and [data dictionary](ERD/gold/gold_data_dictionary.md) | Gold tables, transformation rules, every column with its source or formula, findings from exploring the raw data |
+| [Tag map](../reference/measure_tag_map.csv) | Which SEC tag feeds each measure, per bank |
+| [Project brief](08_sec_edgar_bank_financials.md) | The client, the API, the suggested scope and the nine questions |
+
+---
+
+# 1. Data Summary
+
+## 1.1 Sources and endpoints
+
+| Source | What it gives | Used for |
+|---|---|---|
+| SEC EDGAR `companyfacts` | Every tagged number a company has reported (profit, assets, deposits, EPS, ...) | Questions 1, 2, 3, 5, 9 |
+| SEC EDGAR `submissions` | Company profile and the list of its filings | Bank names and tickers; question 6 |
+| SEC EDGAR older filing files (`filings.files`) | The filings that don't fit in `submissions`' recent list | Question 6 history; linking older facts to their filing |
+| Client business calendar (CSV from HR / Finance Ops) | Client fiscal year (July to June), holidays, business days | Question 9 |
+| SEC forms list (sec.gov/forms) | What each form code means | `form_type` lookup, to be entered by hand into `reference/form_types.csv` |
+
+**The SEC EDGAR API**
+
+| | |
+|---|---|
+| Base URL | `https://data.sec.gov` |
+| Endpoints | `/api/xbrl/companyfacts/CIK##########.json` and `/submissions/CIK##########.json` (CIK padded to 10 digits); older filing files at `/submissions/<name>` |
+| Sign-in | No key. Every request must send a `User-Agent` header with a name and email; without it the SEC returns `403 Forbidden`. `ingestion.ipynb` reads the value from `.env` (`SEC_USER_AGENT`); it is never typed in a notebook |
+| Paging | None. One request returns one whole company. The only "paging" is `submissions`: `filings.recent` holds the latest year or 1,000 filings (whichever is more) and lists the older ones as extra files under `filings.files`, which will be fetched one by one |
+| Limits | 10 requests per second. `ingestion.ipynb` pauses 0.2 s between calls (5 per second) and retries a failed call after 2 s, 4 s and 8 s. It will also wait for the `Retry-After` header on `429`/`503`, and treat a `403` mid-run as a block and wait before retrying |
+
+**The business calendar.** The client provided the calendar as a CSV export (`docs/business_calendar_from_hr.csv`, 2000-07-01 to 2028-06-30). It will be treated like any other source: copied unchanged into Bronze with the same pull ID, then cleaned in Silver. The CSV is the only calendar source (there is no calendar API), so no key is needed.
+
+## 1.2 What a raw response looks like
+
+Both endpoints return deeply nested JSON, one file per bank.
+
+**companyfacts:** a number sits five levels down, at `facts` → taxonomy → tag → `units` → unit:
+
+```json
+{"cik": 19617, "entityName": "JPMORGAN CHASE & CO",
+ "facts": {"us-gaap": {"NetIncomeLoss": {
+   "label": "Net Income (Loss) Attributable to Parent", "description": "...",
+   "units": {"USD": [
+     {"start": "2023-04-01", "end": "2023-06-30", "val": 14472000000,
+      "accn": "0000019617-23-000432", "fy": 2023, "fp": "Q2", "form": "10-Q",
+      "filed": "2023-08-03", "frame": "CY2023Q2"}]}}}}}
+```
+
+**submissions:** the profile is flat, but the filing list is stored as parallel columns, not rows: position *i* in each list describes the same filing.
+
+```json
+{"cik": "0000019617", "name": "JPMORGAN CHASE & CO", "tickers": ["JPM", "JPM-PC"], "exchanges": ["NYSE", "NYSE"],
+ "filings": {"recent": {"accessionNumber": ["0001628280-26-069523", "..."],
+                        "form": ["10-Q", "..."], "filingDate": ["2026-11-03", "..."],
+                        "reportDate": ["2026-09-30", "..."]},
+             "files": [{"name": "CIK0000019617-submissions-001.json", "filingCount": "..."}]}}
+```
+
+**Business calendar:** a 24-column CSV with one row per day (`calendar_date`, `fiscal_year`, `fiscal_quarter_name`, `is_business_day`, `holiday_name`, `business_day_index`, ...).
+
+Raw excerpts are in [`ERD/silver/api_samples/`](ERD/silver/api_samples/).
+
+## 1.3 Scope and volume
+
+| | |
+|---|---|
+| Banks | The ten in the brief: JPMorgan Chase, Bank of America, Wells Fargo, Citigroup, Goldman Sachs, Morgan Stanley, U.S. Bancorp, PNC Financial, Truist Financial, Capital One |
+| Dates | 2015 onward for the answers; 2014 kept only so the 2015 growth, average-balance and EPS-change figures have a prior year |
+| Measures | 5: net income, diluted EPS, total assets, total deposits, stockholders' equity |
+| API calls per pull | 20 main files (10 companyfacts + 10 submissions) + any older filing files |
+| Size per pull | companyfacts ~88 MB, submissions ~24 MB for the 20 main files, measured on the three Bronze pulls so far (2026-11-30 to 2026-12-02; within 0.2 MB of each other). Older filing files not yet pulled |
+| Records (2026-12-01 pull) | 482,593 reported numbers (40,397 to 64,309 per bank, 652 to 1,050 tags per bank); 93,316 recent filings; 10,224 calendar days |
+| Records in Gold (estimated; not built yet) | ~2,300 clean values; ~470 bank-quarters; ~110 bank-years; ~470 periodic filings |
+
+Pulling the whole company file is the only option (no filtering by tag or date), so Bronze holds every tag; the scope will be applied in Gold. A larger scope (more banks, earlier years, more measures) will be a change to settings and reference files, not code: the bank list and start date are settings, and measures will come from `reference/measure_tag_map.csv`.
+
+## 1.4 Fields kept
+
+Silver will keep a field if it is filled for at least 80% of rows **or** a question needs it, and will drop fields that repeat another field. Full list and reasons: [Silver ERD → What was trimmed](ERD/silver/silver_erd.md#what-was-trimmed).
+
+| Silver table | Fields to keep |
+|---|---|
+| `company` | CIK, legal name, entity type, SIC code and description, filer category, fiscal year end, state, EIN, phone, insider flags, business address |
+| `company_ticker` | CIK, ticker, exchange |
+| `filing` | Accession number, CIK, form, filing date, report date (only 3% filled, but 100% for 10-K/10-Q and needed for question 6), acceptance time, act, file and film numbers, core type, size, XBRL flags, primary document |
+| `concept` | Taxonomy, tag, label, description |
+| `fact` | CIK, taxonomy, tag, unit, period start and end, accession number, value, fiscal year and period of the filing, form, filed date, frame |
+| `calendar_day` | Date, fiscal year, fiscal quarter, fiscal quarter name, business day and holiday flags, holiday name, business day index (8 of 24 columns) |
+| `form_type` | Form code, description, periodic-report flag (to be made by hand) |
+
+Fields to drop, for example: `lei` (10% filled), `website` and `description` (0%), the mailing address (identical to the business address for all 10 banks), `formerNames` (data joins on CIK, which never changes).
+
+## 1.5 Statistical summary (2026-12-01 pull, all 10 banks)
+
+`value` by unit (99.7% of facts):
+
+| Unit | Count | Min | Median | Max |
+|---|---|---|---|---|
+| USD | 439,065 | −2.95 trillion | 1.13 billion | 80.8 trillion |
+| shares | 17,633 | −65 million | 430 million | 648 trillion *(filer error)* |
+| USD/shares | 14,793 | −8.58 | 1.07 | 51.8 million *(filer error)* |
+| pure (ratio) | 9,876 | −10.16 | 0.04 | 1.44 million |
+
+Tags the questions use:
+
+| Tag | Facts | Min | Median | Max |
+|---|---|---|---|---|
+| `NetIncomeLoss` | 2,143 | −27.7 billion | 4.31 billion | 58.5 billion |
+| `Assets` | 1,642 | 0 *(filer error, 2008)* | 1.10 trillion | 5.09 trillion |
+| `Deposits` | 1,457 | 27.6 billion | 413 billion | 2.78 trillion |
+| `EarningsPerShareDiluted` | 2,584 | −8.58 | 1.91 | 59.45 |
+
+Period length (`end` − `start`): 217,082 point-in-time values (balances), 97,132 up to about three months, 40,808 six-month and 41,161 nine-month year-to-date, 86,381 one-year. `period_end` runs from 2006-11-30 to 2026-12-01; 67% of facts end in 2015 or later. 44,467 values are negative (losses) and 15,675 are zero; both are valid.
+
+Days from period end to filing (108 recent 10-K/10-Q filings): 10-Q 27 to 40 days (median 33); 10-K 44 to 59 days (median 54).
+
+More detail: [Silver data dictionary → Numerical fields summary](ERD/silver/silver_data_dictionary.md#numerical-fields-summary).
+
+## 1.6 Data cleaning methodology
+
+### Errors
+
+| Kind | Handling |
+|---|---|
+| Failed API calls | Retried with waits (1.1). Today a call that still fails is reported and the run moves on. Next, after the last retry the file will be marked `failed` in the pull's manifest and the pull marked `incomplete`. Silver will read only `complete` pulls, so half a pull is never used as if it were whole |
+| Half-written files | Each file will be written as `.tmp` and renamed when complete, so a crash can't leave a file that looks finished |
+| Values that fail to convert (dates, numbers, booleans) | Will be counted and logged; Silver's quality checks will fail if any required column is affected |
+| Filer errors in the SEC data (e.g. 648 trillion shares, `Assets` = 0) | Will be kept exactly as reported in Silver and flagged in the log by a sanity range per tag; Gold will exclude flagged values. Silver is meant to be the faithful copy of the source, so it will never invent a "corrected" number |
+| Errors in the client's calendar | Will be fixed in Silver, because each one has a single correct answer readable from the file itself |
+
+### Nulls
+
+- Empty strings will become NULL (90,197 filings have `reportDate` = `""`); `fy` = 0 will become NULL.
+- A missing `period_start` is meaningful (a balance on a date), so it will stay NULL.
+- In Gold, missing will stay missing: a quarter that wasn't reported will be NULL, never zero (Citigroup's 2026 Q1–Q3 are absent from companyfacts). A ratio or growth rate with a NULL or zero denominator will be NULL. A client fiscal year with fewer than four quarters will get a NULL total, so a partial year never looks like a low one.
+
+### Duplicates
+
+| Kind | Handling |
+|---|---|
+| Same record in several Bronze pulls | Silver will keep one copy per primary key, from the newest pull |
+| Same period reported in several filings (last year's profit repeated for comparison) | Silver will keep every repeat (each belongs to a different filing). Gold will keep **one**: the most recently filed, from 10-K/10-Q/amendments only; ties go to the 10-K, then the highest accession number. In the raw data, 336 of 3,572 repeated periods disagree, so restated values will be flagged (`was_restated`) and the count kept (`times_reported`) |
+| Exact duplicate rows in the calendar | Will be removed |
+
+### Outliers
+
+Each unit's values were sorted and the extremes checked. Real extremes (80.8 trillion in derivative notional amounts, negative EPS in 2008–2009) will be kept. Filer errors are listed in [Outliers and errors](ERD/silver/silver_data_dictionary.md#outliers-and-errors); none affects the questions as scoped (the tags aren't used or the dates are before 2014), and the sanity ranges will exclude any that would.
+
+### Business calendar problems
+
+The calendar is a hand-maintained spreadsheet export with 13 problems, all to be fixed in Silver and logged: a byte-order mark, a column name with a trailing space, 4 non-data rows (blank rows, a repeated header, a "Last updated" footer), extra spaces, mixed date formats, 4 duplicate days, 3 missing days (to be logged, not invented; none is a quarter end), 7 days with the wrong fiscal year (to be taken instead from `fiscal_quarter_name`, which is right on every row), 2 blank quarters, booleans written 10 ways, thousands separators, one `business_day_index` typo, and one holiday marked as a business day. 10,232 rows in the file → 10,224 clean days expected. Full list: [Calendar data problems](ERD/silver/silver_data_dictionary.md#calendar-data-problems).
+
+### Silver quality standards
+
+`bronzeToSilver.ipynb` will check each table before writing it. If any check fails, nothing will be written and the failure will be logged.
+
+| Standard | Check |
+|---|---|
+| One row per thing | Primary key unique in every table (fact: the 7-column natural key) |
+| Required values present | Columns marked not-null have no nulls |
+| Keys match | CIK is 10-digit text everywhere; every `cik` exists in `company`; every `form` exists in `form_type` |
+| Types right | Dates are dates, booleans are booleans, numbers are numbers; zero conversion failures in required columns |
+| Nothing lost silently | Rows in → rows out logged for every step; every dropped row will have a logged reason |
+| Calendar consistent | Dates unique; fiscal year = calendar year + 1 for July–December and = calendar year for January–June; every quarter end from 2015 to 2026 present |
+| Faithful | Values, units and repeated reports kept as the SEC published them |
+
+## 1.7 Combining with other sources
+
+The two SEC endpoints will be combined with each other: `submissions` gives the bank names and filings, `companyfacts` gives the numbers, joined on CIK (padded to 10 digits, because companyfacts stores it as a number) and on accession number. Three more sources are needed:
+
+| Source | Why | Question |
+|---|---|---|
+| Business calendar | Only the client's calendar says which July-to-June fiscal year a quarter belongs to | 9 |
+| Older SEC filing files | `filings.recent` covers only about a year for the six largest banks, so filing-speed history needs the older files | 6 |
+| SEC forms list | Form codes (`10-Q`, `424B2`) have no description anywhere in the data | lookup for 6 |
+
+## 1.8 How the business calendar joins to the data
+
+| | |
+|---|---|
+| SEC date matched | The quarter-end date of each quarterly profit value: `period_end` in Silver `fact` → `quarter_end` in Gold `fact_quarterly_financials` |
+| Calendar field matched | `calendar_date` (Silver `calendar_day`, to be carried into Gold `dim_date`) |
+| Calendar field used | `fiscal_year` (client fiscal year, July to June, named for the year it ends) |
+| Result | FY2025 = quarters ending 2024-09-30, 2024-12-31, 2025-03-31, 2025-06-30. FY2026 = quarters ending 2025-09-30 to 2026-06-30 |
+
+Gold's `dim_date` will be generated for every day from 2014-01-01 to 2026-12-31 and take `fiscal_year` from `calendar_day`, so the 3 days missing from the client's file will still exist as dates (with a NULL fiscal year). The other calendar fields (holidays, business days) will be kept in Silver but are not needed by the chosen questions.
+
+---
+
+# 2. Proposed Solution
+
+## 2.1 Architecture
+
+![Architecture diagram](architecture/architecture.png)
+
+| Step | Notebook / script | Reads | Writes |
+|---|---|---|---|
+| 1 | `ingestion.ipynb` (working; manifest, resume, older filings, calendar copy and logging to add) | SEC EDGAR API; business calendar CSV | `data/bronze/` (raw files, one folder per pull) + a manifest per pull |
+| 2 | `bronzeToSilver.ipynb` (to build) | Every complete Bronze pull; `reference/form_types.csv` | `data/silver/<table>.parquet` |
+| 3 | `silverToGold.ipynb` (to build) | Silver; `reference/measure_tag_map.csv` | `data/gold/<table>.parquet` |
+| 4 | `goldToSQL.ipynb` (to build) | Gold files; `sql/views.sql` | SQL Server database `BankFinancials`: tables, lookups, views |
+| 5 | `sql/analysis.sql` (to write) | Views | The answers, in SQL |
+| 5 | `analytics.ipynb` (to build) | Views only (never the Gold files) | Charts and written interpretation |
+| all | every notebook | | `logs/transformation_log.csv` (appended, never cleared) |
+
+The notebooks will be run by hand, in order. Each one will read one layer and write the next, so each stage can be run and checked on its own. Shared code (settings and the log helper) will live in one small module, `pipeline_utils.py`, imported by every notebook. More: [Architecture → Design decisions](architecture/README.md#design-decisions-the-diagram-shows).
+
+## 2.2 Silver layer model
+
+![Silver ERD](ERD/silver/silver_erd.png)
+
+| Table | One row per | Primary key | Expected rows (2026-12-01 pull) |
+|---|---|---|---|
+| `company` | bank | `cik` | 10 |
+| `company_ticker` | ticker listing | `cik` + `ticker` | 70 |
+| `form_type` | SEC form code (lookup) | `form` | 55 + 2 |
+| `filing` | filing sent to the SEC | `accession_number` | 93,316 (recent only) |
+| `concept` | metric (XBRL tag) | `taxonomy` + `tag` | 2,934 |
+| `fact` | reported number | `fact_id` (unique on 7 columns) | 482,593 |
+| `calendar_day` | calendar date | `calendar_date` | 10,224 |
+
+**Why this model.** The rule: *if one company can have many of something, it gets its own table.* Filings, tickers, metrics and reported numbers all repeat inside one company's JSON, so each gets a table; single values stay as columns on `company`. `concept` will hold each tag's label and description once instead of on 480,000 facts. Keys are the SEC's own (`cik`, `accession_number`). A fact's natural key needs seven columns and includes the sometimes-NULL `period_start`, so `fact` has a surrogate `fact_id` with the seven columns as a unique constraint. There is no many-to-many: a number repeated in a later filing is a separate fact belonging to that filing. Silver will keep every tag and every date, so it can support questions beyond this brief. `calendar_day` is a separate source that links to the SEC data only by date. Full reasoning: [Silver ERD](ERD/silver/silver_erd.md).
+
+## 2.3 Gold layer model
+
+![Gold ERD](ERD/gold/gold_erd.png)
+
+**Why this model.** Gold will be a star schema built for reading: dimensions describe (which bank, date, measure, form), fact tables hold numbers that are already filtered, de-duplicated and calculated. It will keep Silver's keys (`cik`, `accession_number`, real dates) rather than adding surrogate keys, so any Gold row can be traced straight back to Silver. All the hard rules will be applied once, in one long table (`fact_financial_value`, one clean value per bank, measure and period, each with the tag and filing it came from); the answer tables will be pivots and ratios over it. Full reasoning: [Gold ERD](ERD/gold/gold_erd.md).
+
+## 2.4 Gold tables, views and the questions they answer
+
+**Tables**
+
+| Table | One row per | Denormalized how | Question |
+|---|---|---|---|
+| `dim_bank` | bank | Short display name and main ticker added | all |
+| `dim_date` | calendar date, 2014–2026 | Year, quarter, quarter label, quarter-end flag, client fiscal year on every date | 9 |
+| `dim_measure` | measure (5) | Readable label, unit, additive flag | lookup |
+| `lkp_form_type` | SEC form code | Description and periodic-report flag | lookup |
+| `lkp_period_type` | period type code (`Q`, `FY`, `I`) | Description and length rule | lookup |
+| `fact_financial_value` | bank + measure + period | Every chosen value with its source tag, source filing, calculated and restated flags | source for the tables below |
+| `fact_quarterly_financials` | bank + quarter | Profit and quarter-end balances pivoted into columns; year-over-year growth computed; bank name and quarter label copied in | 1, 2 (and feeds 9) |
+| `fact_annual_metrics` | bank + year | Full-year profit, average assets and equity, ROA, ROE and their ranks, EPS and its change, all on one row | 3, 5 |
+| `fact_filing` | periodic filing (10-K, 10-Q, amendments) | Bank name copied; days to file computed | 6 |
+| `agg_fiscal_year_income` | bank + client fiscal year | Four quarters summed by the client's fiscal year; count of quarters found | 9 |
+
+Bank names and quarter labels will be copied onto the fact tables so each question is one `SELECT` from one table with no join. Gold will be rebuilt from Silver on every run, so the copies can't drift.
+
+**Key Gold rules** (full list: [Gold ERD → Transformation rules](ERD/gold/gold_erd.md#transformation-rules-the-model-assumes)):
+- Each bank's tag per measure will come from `reference/measure_tag_map.csv` (PNC and Truist report profit as `ProfitLoss`).
+- Only numbers from 10-K, 10-Q and their amendments will be used; 8-Ks and proxy statements repeat numbers, sometimes rounded.
+- Period type by length: quarter = 80–100 days, full year = 350–380 days, balance = no start date. Six- and nine-month year-to-date values will never be mixed in.
+- Q4 profit will be calculated as full year − Q1 − Q2 − Q3, because only three banks ever report a Q4 directly.
+- ROA and ROE will use the average of prior and current year-end balances.
+
+**SQL Server lookups:** `lkp_form_type` (form codes), `lkp_period_type` (period codes) and `dim_measure` (measure names) will be loaded, so no analyst has to memorize a code.
+
+**Views** (to be written in `sql/views.sql`)
+
+| View | Built on | Question |
+|---|---|---|
+| `vw_quarterly_profit` | `fact_quarterly_financials` | 1 |
+| `vw_asset_deposit_growth` | `fact_quarterly_financials` | 2 |
+| `vw_roa_roe_rank` | `fact_annual_metrics` | 3 |
+| `vw_eps_yoy` | `fact_annual_metrics` | 5 |
+| `vw_filing_speed` | `fact_filing` | 6 |
+| `vw_fiscal_year_profit` | `agg_fiscal_year_income` | 9 |
+
+## 2.5 Folder structure
+
+```
+Project1/
+├── ingestion.ipynb  bronzeToSilver.ipynb  silverToGold.ipynb  goldToSQL.ipynb  analytics.ipynb
+├── pipeline_utils.py              # settings + log helper, shared by every notebook
+├── reference/                     # hand-made lookups, in Git
+│   ├── form_types.csv
+│   └── measure_tag_map.csv
+├── sql/
+│   ├── views.sql
+│   └── analysis.sql
+├── docs/                          # this SDD, architecture, ERDs, brief, calendar CSV
+├── logs/
+│   └── transformation_log.csv     # appended by every step, never cleared
+├── data/                          # not in Git
+│   ├── bronze/
+│   │   ├── _manifests/<pull_id>.json
+│   │   ├── sec_edgar/
+│   │   │   ├── companyfacts/<pull_id>/CIK##########.json
+│   │   │   └── submissions/<pull_id>/CIK##########.json
+│   │   │                          └── files/CIK##########-submissions-###.json
+│   │   └── business_calendar/<pull_id>/business_calendar_from_hr.csv
+│   ├── silver/<table>.parquet     # 7 tables
+│   └── gold/<table>.parquet       # 10 tables
+├── .env                           # secrets and connection details, not in Git
+└── .env.example                   # blank template
+```
+
+This is the planned layout; today the project has `ingestion.ipynb`, `explore.ipynb`, `reference/measure_tag_map.csv`, `docs/`, an empty `logs/` and `sql/`, and the two `sec_edgar` Bronze folders. The folder path shows the source (`sec_edgar`, `business_calendar`), the endpoint (`companyfacts`, `submissions`) and the ingestion time (`<pull_id>`). Silver and Gold will be Parquet, which keeps the data types between notebooks.
+
+## 2.6 Repeated pulls
+
+- **Organized by ingestion time.** Each run of `ingestion.ipynb` gets a `pull_id` from the time it started (e.g. `2026-12-01T093846`) and writes a new folder. An earlier pull is never overwritten; a file that already exists raises an error instead. The SEC returns a company's full history every time, so organizing by the period a request covers doesn't apply.
+- **A manifest per pull** (`data/bronze/_manifests/<pull_id>.json`, to add) will record every expected file: URL, HTTP status, time, size and `saved`/`failed`, and the pull's overall status, `complete` or `incomplete`. It will be rewritten after every file, so it always matches what's on disk. Metadata will sit beside the raw files, never inside them.
+- **Resume** (to add). If the newest pull is `incomplete`, the next run will reuse its `pull_id`, skip files already saved and valid, and fetch only the rest. An interrupted-then-resumed pull will end up the same as one that never stopped.
+- **Silver will read every complete pull** and keep one copy of each record (newest pull wins), so overlapping pulls never create duplicates. Each Silver row will record the `pull_id` it came from.
+
+## 2.7 Logging, idempotency and settings
+
+**Transformation log.** One file, `logs/transformation_log.csv`, will be appended by every notebook and never cleared. Columns: `timestamp`, `run_id`, `stage`, `step`, `input`, `output`, `action`, `rows_in`, `rows_out`, `status`, `performed_by`. API calls will be logged with the URL requested, HTTP status, and bytes and records returned; waits, retries and failures will be logged too. `performed_by` comes from `.env`.
+
+**Copy at every stage.** Bronze (raw), Silver and Gold will all stay on disk, and Gold will also be in SQL Server, which meets the requirement to keep the data at every stage.
+
+**Idempotency.**
+
+| Step | How a rerun will give the same result |
+|---|---|
+| `ingestion.ipynb` | Adds a new pull by design (working today); will resume an incomplete one instead of starting over |
+| `bronzeToSilver.ipynb` | Will rebuild every table from all complete pulls and replace the files; `fact_id` will be numbered in key order, so it's the same every run |
+| `silverToGold.ipynb` | Will rebuild every table from Silver and replace the files |
+| `goldToSQL.ipynb` | Will drop and recreate each table, load it, recreate the views (`CREATE OR ALTER VIEW`), and compare each table's row count with its file |
+
+Check: each notebook will be run twice and the row counts in the log compared; they must match.
+
+**Settings and portability.** `.env` holds `SEC_USER_AGENT` and `PERFORMED_BY`, and will hold the database connection (one SQLAlchemy connection URL). Nothing secret is typed into a notebook or committed. `goldToSQL.ipynb` will load through SQLAlchemy using generic column types, so switching from SQL Server to PostgreSQL will mean changing the connection URL and the driver; only the `CREATE OR ALTER VIEW` wording in `views.sql` will be SQL Server specific. Bronze is saved as raw bytes, so pandas never changes a value before Silver; the calendar CSV will be read as text in Silver before any type is set.
+
+---
+
+# 3. Use Case
+
+The brief has nine questions and requires at least four. This pipeline will answer **six: questions 1, 2, 3, 5, 6 and 9**, with no substitutions. Every answer will compare the ten banks across time.
+
+| Q | Question | How it will be answered | View | Chart |
+|---|---|---|---|---|
+| 1 | What was each bank's profit in every quarter of the last 5 years? | Each bank's profit tag; three-month periods only; one value per quarter (most recently filed); Q4 calculated from the full year. `fact_quarterly_financials.net_income`, last 20 quarters | `vw_quarterly_profit` | Line chart, profit by quarter, one line per bank |
+| 2 | Which banks grew total assets and deposits fastest? | Quarter-end balances (one per bank per quarter); year-over-year growth against the same quarter a year earlier; banks ranked by average growth over the last 5 years | `vw_asset_deposit_growth` | Bar chart of average growth per bank, assets and deposits side by side |
+| 3 | How do the banks rank on return on assets and return on equity each year? | Full-year profit ÷ average of prior and current year-end assets (ROA) or equity (ROE); ranked 1–10 per year | `vw_roa_roe_rank` | Heatmap of rank by bank and year |
+| 5 | How have earnings per share changed year over year? | Full-year diluted EPS, one per year; change = (this − last) ÷ \|last\| | `vw_eps_yoy` | Line chart of EPS by year, one line per bank |
+| 6 | How quickly does each bank file after a quarter ends? | 10-K and 10-Q filings only; days from report date to filing date | `vw_filing_speed` | Box plot of days to file per bank, 10-Q and 10-K apart |
+| 9 | What did each bank earn in the client's fiscal years 2025 and 2026? | Quarterly profit from question 1 (with calculated Q4s); each quarter end looked up in the client's calendar for its fiscal year; four quarters summed; NULL if a quarter is missing | `vw_fiscal_year_profit` | Grouped bars, FY2025 vs FY2026 per bank |
+
+`sql/analysis.sql` will hold one query per question against these views, so the answers come from SQL. `analytics.ipynb` will read the same views to draw the charts and explain what they show.
+
+**Not planned:** question 4 (revenue), 7 (filing counts by form type) and 8 (interest cost as a share of revenue). Revenue is reported under different tags by different banks and Truist has none, so 4 and 8 would rest on a mapping that can't be completed for every bank. All three could be added later from Silver without re-pulling the data.
+
+## Known limitations
+
+| Limitation | Effect | Plan |
+|---|---|---|
+| Citigroup's 2026 Q1–Q3 are missing from companyfacts | Its 2026 quarters will be NULL and its FY2026 total NULL (`quarters_included` < 4) | Will be shown as incomplete, not as a low number; later pulls will be checked |
+| PNC and Truist report profit as `ProfitLoss` (includes non-controlling interests) | Small difference from "net income attributable to the company" | Will be spot-checked against their 10-Ks before building Gold |
+| Truist deposits cover 26 of 47 quarter-ends | Gaps in question 2 for Truist | The tag will be investigated; otherwise left NULL |
+| Older filings not yet ingested | Question 6 has 108 filings until they are | Will be added to `ingestion.ipynb` before Silver is built |
+
+---
+
+# Changes since approval
+
+| Date | Change | Why |
+|---|---|---|
+| | *None yet* | |

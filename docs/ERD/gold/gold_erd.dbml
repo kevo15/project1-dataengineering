@@ -1,0 +1,121 @@
+// ---------------------------------------------------------------
+// Dimensions and lookups
+// ---------------------------------------------------------------
+
+Table dim_bank [note: '1 row per bank | 10 rows | Silver company + company_ticker'] {
+  cik varchar(10) [pk, note: 'SEC ID, same key as Silver, e.g. 0000019617']
+  bank_name varchar(50) [not null, note: 'Short display name, e.g. JPMorgan Chase']
+  legal_name varchar(150) [not null, note: 'Silver company.name']
+  primary_ticker varchar(10) [note: 'Common stock ticker, e.g. JPM']
+}
+
+Table dim_date [note: '1 row per calendar date (2014-01-01 to 2026-12-31) | generated + Silver calendar_day'] {
+  calendar_date date [pk]
+  calendar_year smallint [not null]
+  calendar_quarter tinyint [not null]
+  quarter_label varchar(7) [not null, note: 'e.g. 2023-Q2']
+  is_quarter_end boolean [not null]
+  fiscal_year smallint [null, note: 'Client fiscal year (July-June) from the business calendar; NULL on the 3 days missing from it']
+}
+
+Table dim_measure [note: '1 row per business measure | 5 rows | reference/measure_tag_map.csv'] {
+  measure_name varchar(30) [pk, note: 'net_income, eps_diluted, total_assets, total_deposits, stockholders_equity']
+  label varchar(60) [not null, note: 'e.g. Net income']
+  unit varchar(15) [not null, note: 'USD or USD/shares']
+  is_additive boolean [not null, note: 'true = quarters add up to the year (Q4 calc); false for EPS and balances']
+}
+
+Table lkp_form_type [note: '1 row per SEC form code | Silver form_type'] {
+  form varchar(20) [pk, note: '10-K, 10-Q, 8-K, 424B2, ...']
+  description varchar(200) [not null]
+  is_periodic_report boolean [not null, note: 'true for 10-K, 10-Q, 10-K/A, 10-Q/A']
+}
+
+Table lkp_period_type [note: '1 row per period type | 3 rows | project rule'] {
+  period_type varchar(2) [pk, note: 'Q, FY, I']
+  description varchar(60) [not null, note: 'e.g. 3-month quarter']
+  length_rule varchar(40) [not null, note: 'e.g. 80-100 days']
+}
+
+// ---------------------------------------------------------------
+// Clean values (long): every financial answer table is built from it
+// ---------------------------------------------------------------
+
+Table fact_financial_value [note: '1 row per bank + measure + period | ~2,300 rows | Silver fact after the Gold rules'] {
+  cik varchar(10) [not null, ref: > dim_bank.cik]
+  measure_name varchar(30) [not null, ref: > dim_measure.measure_name]
+  period_type varchar(2) [not null, ref: > lkp_period_type.period_type, note: 'Q = 3-month quarter, FY = full year, I = balance on a date']
+  period_end date [not null, ref: > dim_date.calendar_date]
+  period_start date [null, note: 'NULL for balances']
+  value decimal(28,6) [not null]
+  source_tag varchar(255) [not null, note: 'SEC tag the value came from']
+  source_accession_number varchar(20) [null, note: 'Filing the value came from; NULL when calculated']
+  source_filed_date date [null]
+  is_calculated boolean [not null, note: 'true for Q4 = FY - Q1 - Q2 - Q3']
+  times_reported tinyint [not null, note: 'How many filings reported this period']
+  was_restated boolean [not null, note: 'true if those filings disagreed']
+  indexes {
+    (cik, measure_name, period_type, period_end) [pk]
+  }
+}
+
+// ---------------------------------------------------------------
+// Answer tables (wide, one row per bank + period)
+// ---------------------------------------------------------------
+
+Table fact_quarterly_financials [note: 'Q1, Q2, feeds Q9 | 1 row per bank + quarter | ~470 rows (2015-Q1 to 2026-Q3)'] {
+  cik varchar(10) [not null, ref: > dim_bank.cik]
+  quarter_end date [not null, ref: > dim_date.calendar_date]
+  bank_name varchar(50) [not null, note: 'Copied from dim_bank (no join needed)']
+  quarter_label varchar(7) [not null, note: 'Copied from dim_date, e.g. 2023-Q2']
+  net_income decimal(28,2) [null, note: '3-month profit']
+  is_q4_calculated boolean [not null]
+  total_assets decimal(28,2) [null, note: 'Balance at quarter end']
+  total_deposits decimal(28,2) [null]
+  stockholders_equity decimal(28,2) [null]
+  assets_growth_yoy_pct decimal(9,4) [null, note: 'vs the same quarter end a year earlier']
+  deposits_growth_yoy_pct decimal(9,4) [null]
+  indexes {
+    (cik, quarter_end) [pk]
+  }
+}
+
+Table fact_annual_metrics [note: 'Q3, Q5 | 1 row per bank + year | ~110 rows (2015 to 2025)'] {
+  cik varchar(10) [not null, ref: > dim_bank.cik]
+  calendar_year smallint [not null, note: 'All 10 banks end their fiscal year on 12-31']
+  bank_name varchar(50) [not null]
+  net_income decimal(28,2) [null, note: 'Full-year profit']
+  avg_total_assets decimal(28,2) [null, note: '(prior year-end + this year-end) / 2']
+  avg_stockholders_equity decimal(28,2) [null]
+  roa_pct decimal(9,4) [null, note: 'net_income / avg_total_assets * 100']
+  roe_pct decimal(9,4) [null, note: 'net_income / avg_stockholders_equity * 100']
+  roa_rank tinyint [null, note: '1 = highest that year']
+  roe_rank tinyint [null]
+  eps_diluted decimal(12,4) [null, note: 'Full-year diluted EPS']
+  eps_change_pct decimal(9,4) [null, note: '(this - last) / |last| * 100']
+  indexes {
+    (cik, calendar_year) [pk]
+  }
+}
+
+Table fact_filing [note: 'Q6 | 1 row per periodic filing (10-K, 10-Q, amendments) since 2015 | ~470 once older filings are ingested (108 in today's Bronze data)'] {
+  accession_number varchar(20) [pk]
+  cik varchar(10) [not null, ref: > dim_bank.cik]
+  form varchar(20) [not null, ref: > lkp_form_type.form]
+  report_date date [not null, ref: > dim_date.calendar_date, note: 'Period end the filing covers']
+  filing_date date [not null, ref: > dim_date.calendar_date]
+  bank_name varchar(50) [not null]
+  days_to_file smallint [not null, note: 'filing_date - report_date']
+}
+
+Table agg_fiscal_year_income [note: 'Q9 | 1 row per bank + client fiscal year | 20 rows (FY2025, FY2026)'] {
+  cik varchar(10) [not null, ref: > dim_bank.cik]
+  fiscal_year smallint [not null, note: 'Client fiscal year, July-June']
+  bank_name varchar(50) [not null]
+  net_income decimal(28,2) [null, note: 'Sum of the 4 quarters; NULL if fewer than 4 found']
+  quarters_included tinyint [not null]
+  includes_calculated_q4 boolean [not null]
+  indexes {
+    (cik, fiscal_year) [pk]
+  }
+}

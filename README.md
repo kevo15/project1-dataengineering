@@ -10,8 +10,22 @@ A data pipeline that pulls financial data for the ten largest U.S. banks from th
 
 | Document | What's in it |
 |---|---|
-| **[Silver layer design (ERD checkpoint)](docs/ERD/)** | Start here. ERD, data model, data dictionary, business questions, additional data sources, cleaning rules, outliers, open items |
+| **[Solution Design Document](docs/SDD.md)** | Start here. Data summary, cleaning methodology, architecture, Silver and Gold models, folder layout, and which client questions are answered and how |
+| [Architecture](docs/architecture/) | Diagram of the whole pipeline: sources → Bronze → Silver → Gold → SQL Server → views, analysis, charts; which notebook does each step |
+| [Silver layer design](docs/ERD/silver/) | ERD, data model, data dictionary, business questions, additional data sources, cleaning rules, outliers, open items |
+| [Gold layer design](docs/ERD/gold/) | Star schema ERD, data dictionary, Gold rules, data-check findings, question → table → view map |
+| [Tag mapping](reference/measure_tag_map.csv) | Which SEC tag feeds each measure, per bank (draft) |
 | [Project brief](docs/08_sec_edgar_bank_financials.md) | The client, the API, suggested scope and the nine business questions |
+
+## Final submission
+
+| Deliverable | Where | Status |
+|---|---|---|
+| Solution Design Document (with architecture diagram and Silver and Gold ERDs) | [`docs/SDD.md`](docs/SDD.md) | Version 1 written; will be updated to match what is built |
+| ETL notebooks | `ingestion.ipynb`, `bronzeToSilver.ipynb`, `silverToGold.ipynb`, `goldToSQL.ipynb` | `ingestion.ipynb` working; the rest to build |
+| SQL scripts | `sql/views.sql` (views), `sql/analysis.sql` (answers) | To write |
+| Analytics notebook (charts + written interpretation, reads views only) | `analytics.ipynb` | To build |
+| Presentation (client and API, architecture decisions, pipeline demo, key answers) | To be added | To build |
 
 ## Data source
 
@@ -21,19 +35,19 @@ A data pipeline that pulls financial data for the ten largest U.S. banks from th
 | Endpoints | **companyfacts:** every tagged number a company has reported · **submissions:** company profile and list of filings |
 | Sign-in | No key; every request must send a `User-Agent` header identifying the requester |
 | Limit | 10 requests per second (the pipeline uses 5) |
-| Additional sources | Client business calendar API (not yet released), older SEC filing files, SEC forms list. See [Additional data sources](docs/ERD/silver_data_dictionary.md#additional-data-sources) |
+| Additional sources | Client business calendar (`docs/business_calendar_from_hr.csv`), older SEC filing files, SEC forms list. See [Additional data sources](docs/ERD/silver/silver_data_dictionary.md#additional-data-sources) |
 
 ## Pipeline
 
 | Step | Notebook | Reads | Writes | Status |
 |---|---|---|---|---|
-| 1 | `ingestion.ipynb` | SEC EDGAR API | `data/bronze/` | Done: three pulls saved |
-| 2 | `bronzeToSilver.ipynb` | Bronze | `data/silver/` | Designed ([ERD](docs/ERD/)); not built yet |
+| 1 | `ingestion.ipynb` | SEC EDGAR API | `data/bronze/` | Working: three pulls saved; manifest, resume, older filings, calendar copy and logging to add |
+| 2 | `bronzeToSilver.ipynb` | Bronze | `data/silver/` | Designed ([ERD](docs/ERD/silver/)); not built yet |
 | 3 | `silverToGold.ipynb` | Silver | `data/gold/` | Not started |
-| 4 | `goldToSQL` | Gold | SQL Server | Not started |
+| 4 | `goldToSQL.ipynb` | Gold | SQL Server | Not started |
 | 5 | SQL analysis + analytics notebook | SQL Server views | Answers and charts | Not started |
 
-`explore.ipynb` is a scratch notebook used to explore the raw data and test the Silver design (keys, fill rates, links between endpoints). It is not part of the pipeline.
+`explore.ipynb` explores the raw Bronze data and the business calendar: keys, fill rates, a numerical summary, outliers, filing timing, Gold design checks, calendar problems and pull sizes. It is not part of the pipeline.
 
 ## Project layout
 
@@ -42,7 +56,10 @@ Project1/
 ├── ingestion.ipynb          # Step 1: API -> Bronze
 ├── explore.ipynb            # Exploration of the Bronze data
 ├── docs/
-│   ├── ERD/                 # Silver layer design (checkpoint deliverables)
+│   ├── architecture/        # Pipeline architecture diagram
+│   ├── ERD/
+│   │   ├── silver/          # Silver ERD, data dictionary, API samples
+│   │   └── gold/            # Gold ERD, data dictionary
 │   └── 08_sec_edgar_bank_financials.md   # Project brief
 ├── data/                    # Not in Git
 │   └── bronze/sec_edgar/

@@ -1,0 +1,22 @@
+measure,cik,bank,tag,unit,priority,status,note
+net_income,,all banks,NetIncomeLoss,USD,1,confirmed,"Full 2015+ coverage for JPM, BAC, WFC, C, GS, MS, USB, COF"
+net_income,0000713676,PNC Financial,ProfitLoss,USD,1,verify,"PNC NetIncomeLoss only from 2025-Q2; ProfitLoss covers 2015+ (includes noncontrolling interests: spot-check vs 10-K)"
+net_income,0000092230,Truist Financial,ProfitLoss,USD,1,verify,"Truist NetIncomeLoss stops 2009; ProfitLoss covers 2015+ (spot-check vs 10-K)"
+total_assets,,all banks,Assets,USD,1,confirmed,"47 quarter-ends for 9 banks; Citigroup 44 (2026 Q1-Q3 missing from companyfacts)"
+total_deposits,,all banks,Deposits,USD,1,confirmed,"Truist only 26 of 47 quarter-ends: gap to investigate"
+stockholders_equity,,all banks,StockholdersEquity,USD,1,confirmed,"Full coverage except Truist"
+stockholders_equity,0000092230,Truist Financial,StockholdersEquityIncludingPortionAttributableToNoncontrollingInterest,USD,1,verify,"Truist StockholdersEquity only 5 quarter-ends; this tag covers all 47"
+eps_diluted,,all banks,EarningsPerShareDiluted,USD/shares,1,confirmed,"11 annual values per bank 2015-2025"
+interest_expense,,all banks,InterestExpenseOperating,USD,1,confirmed,"Starts 2022-Q4 for all banks"
+interest_expense,,all banks,InterestExpense,USD,2,confirmed,"Fallback before 2022-Q4; stops 2024 for most banks; covers the 2022-2023 window"
+revenue,0000070858,Bank of America,Revenues,USD,1,draft,
+revenue,0000831001,Citigroup,Revenues,USD,1,draft,
+revenue,0000927628,Capital One,Revenues,USD,1,draft,
+revenue,0000713676,PNC Financial,Revenues,USD,1,draft,
+revenue,0000036104,U.S. Bancorp,Revenues,USD,1,draft,"Only 28 quarters / 8 years: gap to investigate"
+revenue,0000886982,Goldman Sachs,RevenuesNetOfInterestExpense,USD,1,draft,
+revenue,0000019617,JPMorgan Chase,RevenuesNetOfInterestExpense,USD,1,draft,
+revenue,0000895421,Morgan Stanley,RevenuesNetOfInterestExpense,USD,1,draft,
+revenue,0000072971,Wells Fargo,RevenuesNetOfInterestExpense,USD,1,draft,"21 quarters"
+revenue,0000072971,Wells Fargo,Revenues,USD,2,draft,"Fallback, 2016-2020 (12 quarters)"
+revenue,0000092230,Truist Financial,,USD,1,open,"No revenue tag found yet: search concept labels"

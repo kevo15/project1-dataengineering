@@ -165,3 +165,7 @@ Your development stack is Python + SQL. Use libraries appropriate for data engin
 Handle rate limit gracefully
 Make sure notebook is idempotent, so if it stops mid way through and continues its the same as if it never stopped
 log everything. Every ingestion should be logged and what is changed should be logged
+
+Dont let pandas cast values on read a string of a dollar amount should remain a string until bronze to silver transformation
+
+Validation of pipeline at the end, proof of record count/creation

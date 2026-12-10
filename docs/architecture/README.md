@@ -1,0 +1,40 @@
+# Architecture
+
+How data will move from the SEC EDGAR API (and the client's business calendar CSV) through Bronze, Silver and Gold into SQL Server, and on to views, SQL analysis and charts. Only step 1 (ingestion) exists today; the rest is the plan.
+
+![Architecture diagram](architecture.png)
+
+- Editable source: [`architecture.dbml`](architecture.dbml) (paste into dbdiagram.io, the same as the [Silver](../ERD/silver/silver_erd.md) and [Gold](../ERD/gold/gold_erd.md) ERDs)
+- Image: [`architecture.png`](architecture.png) (exported from dbdiagram.io)
+
+**How to read this diagram.** I wasn't sure which tool to build the architecture diagram in, so I used dbdiagram.io, the same tool as the Silver and Gold ERDs. dbdiagram is made for database diagrams, so I drew the pipeline with its database features to keep the work simple:
+- Each "table" is a part of the pipeline (source, notebook, data layer, database, output, log).
+- Its rows are what that part holds or does.
+- The connections are drawn with foreign-key references, because that is how dbdiagram draws lines. Here they only show data flowing from one step to the next, left to right. They are not real foreign keys.
+- The Third Row represents stages: Sources → Bronze → Silver → Gold → SQL Server and outputs, with the transformation log underneath.
+
+**After a design change:** I'll edit `architecture.dbml`, paste it into dbdiagram.io, rearrange, then Export a new `architecture.png`.
+
+## Steps
+
+| Step | Notebook / script | Reads | Writes | Status |
+|---|---|---|---|---|
+| 1 | `ingestion.ipynb` | SEC EDGAR API (`companyfacts`, `submissions`; later `filings.files`); business calendar CSV (copied unchanged) | `data/bronze/<source>/<endpoint>/<pull_id>/` + `data/bronze/_manifests/<pull_id>.json` | Working; manifests, resume, `filings.files`, calendar copy and logging still to add |
+| 2 | `bronzeToSilver.ipynb` | All Bronze pulls, `reference/form_types.csv` | `data/silver/<table>.parquet` (6 SEC tables + `calendar_day`) | Designed ([Silver ERD](../ERD/silver/silver_erd.md), [data dictionary](../ERD/silver/silver_data_dictionary.md)) |
+| 3 | `silverToGold.ipynb` | Silver, `reference/measure_tag_map.csv` | `data/gold/<table>.parquet` (star schema) | Designed ([Gold ERD](../ERD/gold/gold_erd.md)) |
+| 4 | `goldToSQL.ipynb` | Gold files | SQL Server `BankFinancials` (tables, lookups, views) | Not started |
+| 5 | `sql/views.sql`, `sql/analysis.sql`, `analytics.ipynb` | SQL Server views | Answers (SQL) and charts (Python, views only) | Not started |
+| all | every step | | `logs/transformation_log.csv` (appended, never cleared) | Not started |
+
+## Design decisions the diagram shows
+
+| Decision | Why |
+|---|---|
+| Each notebook will read one layer and write the next | Each stage can be run, re-run and checked on its own |
+| Bronze is append-only, one folder per pull | Raw data is never lost; a pull can be replayed; Silver can always be rebuilt |
+| Silver and Gold will be replaced on every run | Re-running will give the same result (idempotent) |
+| Hand-made reference files will live in Git (`reference/`) | Form descriptions and tag choices are reviewable decisions, not hidden code |
+| Secrets only in `.env` | No keys, emails or server names in notebooks or GitHub |
+| Analytics will read views, never Gold files | One source of truth for answers: the database the analysts use |
+| One log for every step | Any number will be traceable back to the API call that produced it |
+| Business calendar CSV will go through Bronze like the API data | It will be treated like any other source: copied unchanged to Bronze, cleaned in Silver (`calendar_day`), joined in Gold via `dim_date` |

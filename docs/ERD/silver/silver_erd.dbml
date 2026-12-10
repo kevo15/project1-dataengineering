@@ -35,7 +35,7 @@ Table company_ticker [note: '1 row per ticker listing | 70 rows'] {
 // Filings (source: submissions filings.recent, + filings.files later)
 // ---------------------------------------------------------------
 
-Table form_type [note: 'Lookup built by hand from the SEC forms list | 57 codes so far'] {
+Table form_type [note: 'Lookup to be built by hand from the SEC forms list | 1 row per form code'] {
   form varchar(20) [pk, note: '10-K, 10-Q, 8-K, 424B2, ...']
   description varchar(200)
   is_periodic_report boolean [note: 'true for 10-K, 10-Q and their /A amendments']
@@ -92,5 +92,20 @@ Table fact [note: '1 row per reported number | 482,593 rows'] {
     (cik, taxonomy, tag, unit, period_start, period_end, accession_number) [unique]
   }
 }
+// ---------------------------------------------------------------
+// Business calendar (source: client CSV from HR / Finance Ops)
+// ---------------------------------------------------------------
+
+Table calendar_day [note: '1 row per calendar date | 10,224 rows (2000-07-01 to 2028-06-30)'] {
+  calendar_date date [pk]
+  fiscal_year smallint [not null, note: 'Client fiscal year, July-June, named for the year it ends']
+  fiscal_quarter tinyint [not null]
+  fiscal_quarter_name varchar(10) [not null, note: 'e.g. FY2026-Q2']
+  is_business_day boolean [not null]
+  is_holiday boolean [not null]
+  holiday_name varchar(50) [null]
+  business_day_index int [null, note: 'Running count of business days']
+}
+
 Ref: fact.(taxonomy, tag) > concept.(taxonomy, tag)
 Ref: fact.accession_number > filing.accession_number

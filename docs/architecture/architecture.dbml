@@ -1,0 +1,195 @@
+// ---------------------------------------------------------------------
+// Sources
+// ---------------------------------------------------------------------
+
+Table "SEC EDGAR API" [note: 'data.sec.gov | no key, User-Agent header | max 10 req/s (pipeline uses 5) | 1 JSON per bank per call, 10 banks'] {
+  companyfacts endpoint [note: '/api/xbrl/companyfacts/CIK##########.json: every tagged number']
+  submissions endpoint [note: '/submissions/CIK##########.json: company profile + recent filings']
+  "filings.files" planned [note: 'Older filings, 239 extra calls (questions 6-7)']
+}
+
+Table "Business Calendar CSV" [note: 'From the client HR / Finance Ops: docs/business_calendar_from_hr.csv | fiscal year (July-June), holidays, business days | no API or key'] {
+  "business_calendar_from_hr.csv" file
+}
+
+Table "reference files" [note: 'Hand-made CSVs, committed to Git'] {
+  "form_types.csv" csv [note: 'Form code descriptions -> Silver form_type']
+  "measure_tag_map.csv" csv [note: 'Which SEC tag feeds each measure, per bank -> Gold']
+}
+
+Table ".env settings" [note: 'Local only, never committed; .env.example is the blank template'] {
+  SEC_USER_AGENT setting
+  PERFORMED_BY setting
+  DATABASE_URL planned [note: 'SQLAlchemy connection URL']
+}
+
+// ---------------------------------------------------------------------
+// Steps
+// ---------------------------------------------------------------------
+
+Table "ingestion.ipynb" [note: 'Calls the APIs, waits and retries on rate limits, saves every response exactly as received'] {
+  reads input
+  writes output
+  settings config
+  logs log
+}
+
+Table "bronzeToSilver.ipynb" [note: 'Planned: Flattens, types, cleans; reads every pull and keeps the newest copy; quality checks before writing'] {
+  reads input
+  lookups input
+  writes output
+  logs log
+}
+
+Table "silverToGold.ipynb" [note: 'Planned: Periodic forms only, 2015+, one value per period, Q4 calculated, ratios, star-schema tables'] {
+  reads input
+  tag_map input
+  writes output
+  logs log
+}
+
+Table "goldToSQL.ipynb" [note: 'Planned: Drop-and-recreate load, so re-running never duplicates; DB details in one place'] {
+  reads input
+  settings config
+  writes output
+  logs log
+}
+
+// ---------------------------------------------------------------------
+// Data layers (local files)
+// ---------------------------------------------------------------------
+
+Table "Bronze" [note: 'data/bronze/ | raw JSON exactly as received | one folder per pull, never overwritten | 3 pulls so far'] {
+  "sec_edgar/companyfacts/<pull_id>/" json
+  "sec_edgar/submissions/<pull_id>/" json
+  "business_calendar/<pull_id>/" csv
+  "_manifests/<pull_id>.json" planned [note: 'One per pull: every file, its status, complete or incomplete']
+}
+
+Table "Silver" [note: 'Planned: data/silver/<table>.parquet | cleaned, typed, normalized | replaced every run | see docs/ERD/silver/'] {
+  company parquet
+  company_ticker parquet
+  filing parquet
+  concept parquet
+  fact parquet
+  form_type parquet
+  calendar_day parquet
+}
+
+Table "Gold" [note: 'Planned: data/gold/<table>.parquet | star schema around the questions | replaced every run | see docs/ERD/gold/'] {
+  "dim_bank, dim_date, dim_measure, lkp_form_type, lkp_period_type" parquet
+  fact_financial_value parquet
+  fact_quarterly_financials parquet
+  fact_annual_metrics parquet
+  fact_filing parquet
+  agg_fiscal_year_income parquet
+}
+
+// ---------------------------------------------------------------------
+// Database and outputs
+// ---------------------------------------------------------------------
+
+Table "SQL Server: BankFinancials" [note: 'Planned: Local SQL Server; analysts work here'] {
+  gold_tables table [note: 'Same names as the Gold files']
+  lookup_tables table [note: 'lkp_form_type, lkp_period_type, dim_measure']
+  "sql/views.sql" view [note: 'vw_quarterly_profit (Q1), vw_asset_deposit_growth (Q2), vw_roa_roe_rank (Q3), vw_eps_yoy (Q5), vw_filing_speed (Q6), vw_fiscal_year_profit (Q9)']
+}
+
+Table "sql/analysis.sql" [note: 'Planned: One query per client question; the answers come from SQL, not pandas'] {
+  reads views
+  answers output
+}
+
+Table "analytics.ipynb" [note: 'Planned: Reads the views only (never the Gold files); charts + written interpretation'] {
+  reads views
+  charts output
+}
+
+// ---------------------------------------------------------------------
+// Transformation log
+// ---------------------------------------------------------------------
+
+Table "logs/transformation_log.csv" [note: 'Planned: Appended by every step, never cleared'] {
+  run_start_end entry [note: 'run_id, start, end, final status']
+  api_calls entry [note: 'every call, HTTP status, records returned, waits, retries, skips, failures']
+  changes entry [note: 'files created/replaced, rows in -> rows out, rows dropped and why, tables loaded']
+}
+
+// ---------------------------------------------------------------------
+// Data flow (left to right). One-to-one lines: flow, not keys.
+// ---------------------------------------------------------------------
+
+// Step 1: APIs -> Bronze
+Ref: "SEC EDGAR API".companyfacts - "ingestion.ipynb".reads
+Ref: "SEC EDGAR API".submissions - "ingestion.ipynb".reads
+Ref: "SEC EDGAR API"."filings.files" - "ingestion.ipynb".reads
+Ref: "Business Calendar CSV"."business_calendar_from_hr.csv" - "ingestion.ipynb".reads
+Ref: ".env settings".SEC_USER_AGENT - "ingestion.ipynb".settings
+Ref: "ingestion.ipynb".writes - "Bronze"."sec_edgar/companyfacts/<pull_id>/"
+Ref: "ingestion.ipynb".writes - "Bronze"."business_calendar/<pull_id>/"
+
+// Step 2: Bronze -> Silver
+Ref: "Bronze"."sec_edgar/companyfacts/<pull_id>/" - "bronzeToSilver.ipynb".reads
+Ref: "Bronze"."sec_edgar/submissions/<pull_id>/" - "bronzeToSilver.ipynb".reads
+Ref: "reference files"."form_types.csv" - "bronzeToSilver.ipynb".lookups
+Ref: "bronzeToSilver.ipynb".writes - "Silver".fact
+
+// Step 3: Silver -> Gold
+Ref: "Silver".fact - "silverToGold.ipynb".reads
+Ref: "reference files"."measure_tag_map.csv" - "silverToGold.ipynb".tag_map
+Ref: "silverToGold.ipynb".writes - "Gold".fact_financial_value
+
+// Step 4: Gold -> SQL Server
+Ref: "Gold".fact_financial_value - "goldToSQL.ipynb".reads
+Ref: ".env settings".DATABASE_URL - "goldToSQL.ipynb".settings
+Ref: "goldToSQL.ipynb".writes - "SQL Server: BankFinancials".gold_tables
+
+// Step 5: views -> answers and charts
+Ref: "SQL Server: BankFinancials"."sql/views.sql" - "sql/analysis.sql".reads
+Ref: "SQL Server: BankFinancials"."sql/views.sql" - "analytics.ipynb".reads
+
+// Every step writes to the log
+Ref: "ingestion.ipynb".logs - "logs/transformation_log.csv".api_calls
+Ref: "bronzeToSilver.ipynb".logs - "logs/transformation_log.csv".changes
+Ref: "silverToGold.ipynb".logs - "logs/transformation_log.csv".changes
+Ref: "goldToSQL.ipynb".logs - "logs/transformation_log.csv".changes
+
+// ---------------------------------------------------------------------
+// Groups.
+// ---------------------------------------------------------------------
+
+TableGroup "Sources" {
+  "SEC EDGAR API"
+  "Business Calendar CSV"
+  "reference files"
+  ".env settings"
+}
+
+TableGroup "Bronze layer" {
+  "ingestion.ipynb"
+  "Bronze"
+}
+
+TableGroup "Silver layer" {
+  "bronzeToSilver.ipynb"
+  "Silver"
+}
+
+TableGroup "Gold layer" {
+  "silverToGold.ipynb"
+  "Gold"
+}
+
+TableGroup "SQL Server and outputs" {
+  "goldToSQL.ipynb"
+  "SQL Server: BankFinancials"
+  "sql/analysis.sql"
+  "analytics.ipynb"
+}
+
+TableGroup "Logging" {
+  "logs/transformation_log.csv"
+}
+
+
+Ref: "Gold"."dim_bank, dim_date, dim_measure, lkp_form_type, lkp_period_type" ?<>? "Gold"."fact_annual_metrics"
