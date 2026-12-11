@@ -171,7 +171,7 @@ The two SEC endpoints are not enough on their own. Three more sources are needed
 |---|---|---|---|
 | **Business calendar** (CSV from the client's HR / Finance Ops) | The fiscal year runs July to June and has its own holidays. Only the calendar can say which client fiscal year a quarter belongs to | 9 | Received as `docs/business_calendar_from_hr.csv` (the only calendar source; there is no calendar API) and profiled in `explore.ipynb`. Will be copied unchanged to Bronze and cleaned into `calendar_day` (see [Calendar data problems](#calendar-data-problems)) |
 | **Older SEC filings** (`filings.files`, same SEC API) | `filings.recent` only holds the latest year or 1,000 filings, whichever is more. The other files (listed in each submissions file) hold the rest, back to 1994 | 6, 7 | Not downloaded yet. Need to make more API calls |
-| **SEC forms list** (sec.gov/forms) | The data has form codes (`424B2`, `10-Q`) but no descriptions | 7 | To be entered by hand into `reference/form_types.csv` |
+| **SEC forms list** (sec.gov/forms) | The data has form codes (`424B2`, `10-Q`) but no descriptions | 7 | Entered by hand in `reference/form_types.csv` |
 
 ## Numerical fields summary
 

@@ -73,7 +73,7 @@ Gold has not been built yet; `silverToGold.ipynb` will build it. The design chec
 | Filing counts by form (question 7) | Leave out | Optional question; Silver `filing` + `form_type` can answer it directly |
 | Facts ending before 2014-01-01 | Drop | Scope from the brief is 2015 on; 2014 is kept only for comparisons |
 | Facts from forms other than 10-K, 10-Q, 10-K/A, 10-Q/A (8-K, DEF 14A, ...) | Drop | They repeat periodic numbers, sometimes rounded: in the raw data, JPMorgan's 2023 net income is `49,552,000,000` in its 10-Ks but `49,600,000,000` in a 2026 proxy statement (DEF 14A), which "latest filed" would otherwise pick |
-| 6- and 9-month year-to-date values | Use only to derive a missing quarter, then drop | Mixing them with 3-month values is the main trap in 10-Q data |
+| 6- and 9-month year-to-date values | Drop | Mixing them with 3-month values is the main trap in 10-Q data. Every bank reports a 3-month value for every Q2 and Q3 since 2015, so none is needed to fill a gap |
 | Units other than `USD` and `USD/shares` | Drop | The 5 measures use only these |
 | Repeated reports of the same period | Keep one (see rules) | Count kept as `times_reported`; disagreement as `was_restated` |
 | `company` address, phone, EIN, SIC, state, filer category | Drop | No question uses them |
@@ -91,7 +91,7 @@ These are the rules `silverToGold.ipynb` will apply so the data fits this model.
 | Tags chosen per bank from `measure_tag_map.csv`: a bank's own rows override the all-bank rows; within them, lowest `priority` wins for each period | PNC and Truist report profit as `ProfitLoss`; Truist reports equity under a longer tag |
 | Only facts from 10-K, 10-Q, 10-K/A, 10-Q/A (`lkp_form_type.is_periodic_report`) | 8-Ks and proxy statements repeat numbers, sometimes rounded |
 | Period type by length: **Q** = 80–100 days, **FY** = 350–380 days, **I** = no start date | Keeps 3-month, year-to-date and full-year values apart |
-| One value per bank + measure + period: the **most recently filed**; ties → 10-K over 10-Q, then highest accession number | Uses restatements (the bank's current view of its history). In the raw data, 336 of 3,572 repeated periods disagree, so the choice matters; restated rows are flagged |
+| One value per bank + measure + period type + period end: the **most recently filed**; ties → 10-K over 10-Q, then highest accession number | Uses restatements (the bank's current view of its history). In the raw data, 336 of 3,572 repeated periods disagree, so the choice matters; restated rows are flagged |
 | Q4 = FY − Q1 − Q2 − Q3 when no 3-month Q4 was reported and all four inputs exist; additive measures only (net income, not EPS or balances) | Only Citigroup (2015–21), Morgan Stanley (2015–20) and Capital One (2015–16) ever report Q4. |
 | Missing stays missing (NULL), never zero | Citigroup 2026 Q1–Q3 aren't in companyfacts; a zero would read as a real result |
 | Any ratio or growth with a NULL or zero denominator is NULL | No divide-by-zero, no infinite growth |

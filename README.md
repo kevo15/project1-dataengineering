@@ -41,7 +41,7 @@ A data pipeline that pulls financial data for the ten largest U.S. banks from th
 
 | Step | Notebook | Reads | Writes | Status |
 |---|---|---|---|---|
-| 1 | `ingestion.ipynb` | SEC EDGAR API | `data/bronze/` | Working: three pulls saved; manifest, resume, older filings, calendar copy and logging to add |
+| 1 | `ingestion.ipynb` | SEC EDGAR API | `data/bronze/` | Built: logging, manifest per pull, resume, older filings, calendar copy |
 | 2 | `bronzeToSilver.ipynb` | Bronze | `data/silver/` | Designed ([ERD](docs/ERD/silver/)); not built yet |
 | 3 | `silverToGold.ipynb` | Silver | `data/gold/` | Not started |
 | 4 | `goldToSQL.ipynb` | Gold | SQL Server | Not started |

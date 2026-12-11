@@ -1,0 +1,58 @@
+form,description,is_periodic_report
+10-K,Annual report with audited financial statements,true
+10-K/A,Amendment to an annual report,true
+10-Q,Quarterly report with unaudited financial statements,true
+10-Q/A,Amendment to a quarterly report,true
+11-K,Annual report of an employee stock purchase or savings plan,false
+13F-HR,Quarterly holdings report by an institutional investment manager,false
+13F-HR/A,Amendment to a 13F holdings report,false
+144,Notice of proposed sale of restricted or control securities,false
+144/A,Amendment to a Form 144 notice,false
+15-12B,Notice of termination of registration of a class of securities (Section 12(b)),false
+15-12G,Notice of termination of registration of a class of securities (Section 12(g)),false
+25-NSE,Notice of removal of a security from listing on an exchange,false
+3,Initial statement of beneficial ownership by an insider,false
+3/A,Amendment to a Form 3,false
+4,Statement of changes in beneficial ownership by an insider,false
+4/A,Amendment to a Form 4,false
+40-APP,Application for an exemption under the Investment Company Act,false
+424B2,Prospectus supplement for a securities offering (pricing terms),false
+424B3,Prospectus supplement reflecting new facts or events,false
+424B4,Final prospectus with pricing information,false
+424B5,Prospectus supplement for a shelf offering,false
+424B7,Prospectus supplement naming selling security holders,false
+424B8,Prospectus filed after the required deadline,false
+425,Communication about a business combination (merger) offering,false
+5,Annual statement of changes in beneficial ownership by an insider,false
+6B NTC,Notice of an application under Investment Company Act Section 6(b),false
+6B ORDR,Order granting an application under Investment Company Act Section 6(b),false
+8-A12B,Registration of a class of securities on an exchange (Section 12(b)),false
+8-K,Current report of a major event,false
+8-K/A,Amendment to a current report,false
+ARS,Annual report to shareholders,false
+CERT,Exchange certification that a security is approved for listing,false
+CORRESP,Correspondence from the company to SEC staff,false
+DEF 14A,Definitive proxy statement,false
+DEFA14A,Additional definitive proxy materials,false
+EFFECT,Notice that a registration statement is effective,false
+FWP,Free writing prospectus (offering marketing material),false
+IRANNOTICE,Notice of disclosure of Iran-related activities,false
+N-PX,Annual report of proxy voting record,false
+POS AM,Post-effective amendment to a registration statement,false
+PRE 14A,Preliminary proxy statement,false
+PRER14A,Revised preliminary proxy statement,false
+PX14A6G,Notice of exempt proxy solicitation,false
+S-3,Registration statement for securities (short form),false
+S-3/A,Amendment to an S-3 registration statement,false
+S-3ASR,Automatic shelf registration statement for well-known seasoned issuers,false
+S-4,Registration statement for securities issued in a business combination,false
+S-4/A,Amendment to an S-4 registration statement,false
+S-8,Registration statement for securities offered to employees,false
+S-8 POS,Post-effective amendment to an S-8 registration statement,false
+SC 13G,Beneficial ownership report by a passive investor (over 5%),false
+SC 13G/A,Amendment to an SC 13G,false
+SCHEDULE 13D,Beneficial ownership report by an active investor (over 5%),false
+SCHEDULE 13D/A,Amendment to a Schedule 13D,false
+SCHEDULE 13G,Beneficial ownership report by a passive investor (over 5%),false
+SCHEDULE 13G/A,Amendment to a Schedule 13G,false
+UPLOAD,Letter from SEC staff to the company,false

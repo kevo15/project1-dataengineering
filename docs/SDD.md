@@ -29,7 +29,7 @@
 | SEC EDGAR `submissions` | Company profile and the list of its filings | Bank names and tickers; question 6 |
 | SEC EDGAR older filing files (`filings.files`) | The filings that don't fit in `submissions`' recent list | Question 6 history; linking older facts to their filing |
 | Client business calendar (CSV from HR / Finance Ops) | Client fiscal year (July to June), holidays, business days | Question 9 |
-| SEC forms list (sec.gov/forms) | What each form code means | `form_type` lookup, to be entered by hand into `reference/form_types.csv` |
+| SEC forms list (sec.gov/forms) | What each form code means | `form_type` lookup, entered by hand in `reference/form_types.csv` |
 
 **The SEC EDGAR API**
 
@@ -38,7 +38,7 @@
 | Base URL | `https://data.sec.gov` |
 | Endpoints | `/api/xbrl/companyfacts/CIK##########.json` and `/submissions/CIK##########.json` (CIK padded to 10 digits); older filing files at `/submissions/<name>` |
 | Sign-in | No key. Every request must send a `User-Agent` header with a name and email; without it the SEC returns `403 Forbidden`. `ingestion.ipynb` reads the value from `.env` (`SEC_USER_AGENT`); it is never typed in a notebook |
-| Paging | None. One request returns one whole company. The only "paging" is `submissions`: `filings.recent` holds the latest year or 1,000 filings (whichever is more) and lists the older ones as extra files under `filings.files`, which will be fetched one by one |
+| Paging | None. One request returns one whole company. The only "paging" is `submissions`: `filings.recent` holds the latest year or 1,000 filings (whichever is more) and lists the older ones as extra files under `filings.files`, which `ingestion.ipynb` fetches one by one |
 | Limits | 10 requests per second. `ingestion.ipynb` pauses 0.2 s between calls (5 per second) and retries a failed call after 2 s, 4 s and 8 s. It will also wait for the `Retry-After` header on `429`/`503`, and treat a `403` mid-run as a block and wait before retrying |
 
 **The business calendar.** The client provided the calendar as a CSV export (`docs/business_calendar_from_hr.csv`, 2000-07-01 to 2028-06-30). It will be treated like any other source: copied unchanged into Bronze with the same pull ID, then cleaned in Silver. The CSV is the only calendar source (there is no calendar API), so no key is needed.
@@ -152,7 +152,7 @@ More detail: [Silver data dictionary → Numerical fields summary](ERD/silver/si
 | Kind | Handling |
 |---|---|
 | Same record in several Bronze pulls | Silver will keep one copy per primary key, from the newest pull |
-| Same period reported in several filings (last year's profit repeated for comparison) | Silver will keep every repeat (each belongs to a different filing). Gold will keep **one**: the most recently filed, from 10-K/10-Q/amendments only; ties go to the 10-K, then the highest accession number. In the raw data, 336 of 3,572 repeated periods disagree, so restated values will be flagged (`was_restated`) and the count kept (`times_reported`) |
+| Same period reported in several filings (last year's profit repeated for comparison) | Silver will keep every repeat (each belongs to a different filing). Gold will keep **one** per bank, measure, period type and period end: the most recently filed, from 10-K/10-Q/amendments only; ties go to the 10-K, then the highest accession number. In the raw data, 336 of 3,572 repeated periods disagree, so restated values will be flagged (`was_restated`) and the count kept (`times_reported`) |
 | Exact duplicate rows in the calendar | Will be removed |
 
 ### Outliers
@@ -208,7 +208,7 @@ Gold's `dim_date` will be generated for every day from 2014-01-01 to 2026-12-31 
 
 | Step | Notebook / script | Reads | Writes |
 |---|---|---|---|
-| 1 | `ingestion.ipynb` (working; manifest, resume, older filings, calendar copy and logging to add) | SEC EDGAR API; business calendar CSV | `data/bronze/` (raw files, one folder per pull) + a manifest per pull |
+| 1 | `ingestion.ipynb` (built: logging, manifest, resume, older filings, calendar copy; first full run pending) | SEC EDGAR API; business calendar CSV | `data/bronze/` (raw files, one folder per pull) + a manifest per pull |
 | 2 | `bronzeToSilver.ipynb` (to build) | Every complete Bronze pull; `reference/form_types.csv` | `data/silver/<table>.parquet` |
 | 3 | `silverToGold.ipynb` (to build) | Silver; `reference/measure_tag_map.csv` | `data/gold/<table>.parquet` |
 | 4 | `goldToSQL.ipynb` (to build) | Gold files; `sql/views.sql` | SQL Server database `BankFinancials`: tables, lookups, views |
@@ -308,13 +308,13 @@ Project1/
 └── .env.example                   # blank template
 ```
 
-This is the planned layout; today the project has `ingestion.ipynb`, `explore.ipynb`, `reference/measure_tag_map.csv`, `docs/`, an empty `logs/` and `sql/`, and the two `sec_edgar` Bronze folders. The folder path shows the source (`sec_edgar`, `business_calendar`), the endpoint (`companyfacts`, `submissions`) and the ingestion time (`<pull_id>`). Silver and Gold will be Parquet, which keeps the data types between notebooks.
+This is the planned layout; today the project has `ingestion.ipynb`, `explore.ipynb`, `pipeline_utils.py`, both `reference/` files, `docs/`, `logs/transformation_log.csv`, an empty `sql/`, and the two `sec_edgar` Bronze folders. The folder path shows the source (`sec_edgar`, `business_calendar`), the endpoint (`companyfacts`, `submissions`) and the ingestion time (`<pull_id>`). Silver and Gold will be Parquet, which keeps the data types between notebooks.
 
 ## 2.6 Repeated pulls
 
 - **Organized by ingestion time.** Each run of `ingestion.ipynb` gets a `pull_id` from the time it started (e.g. `2026-12-01T093846`) and writes a new folder. An earlier pull is never overwritten; a file that already exists raises an error instead. The SEC returns a company's full history every time, so organizing by the period a request covers doesn't apply.
-- **A manifest per pull** (`data/bronze/_manifests/<pull_id>.json`, to add) will record every expected file: URL, HTTP status, time, size and `saved`/`failed`, and the pull's overall status, `complete` or `incomplete`. It will be rewritten after every file, so it always matches what's on disk. Metadata will sit beside the raw files, never inside them.
-- **Resume** (to add). If the newest pull is `incomplete`, the next run will reuse its `pull_id`, skip files already saved and valid, and fetch only the rest. An interrupted-then-resumed pull will end up the same as one that never stopped.
+- **A manifest per pull** (`data/bronze/_manifests/<pull_id>.json`) records every expected file: URL, HTTP status, time, size, records and `saved`/`failed`, and the pull's overall status, `complete` or `incomplete`. It is rewritten after every file, so it always matches what's on disk. Metadata sits beside the raw files, never inside them. Each file is written as `.tmp` and renamed when complete, so a crash can't leave a half-written file. Pulls made before manifests existed have none, so Silver will not read them.
+- **Resume.** If the newest pull is `incomplete`, the next run reuses its `pull_id`, skips files already saved and valid, and fetches only the rest. An interrupted-then-resumed pull ends up the same as one that never stopped.
 - **Silver will read every complete pull** and keep one copy of each record (newest pull wins), so overlapping pulls never create duplicates. Each Silver row will record the `pull_id` it came from.
 
 ## 2.7 Logging, idempotency and settings

@@ -90,7 +90,7 @@ So no analyst has to memorize what `Q`, `FY` and `I` mean in `fact_financial_val
 | source_tag | varchar(255) | | No | Tag the value came from | `fact.tag` |
 | source_accession_number | varchar(20) | | Yes | Filing the value came from; NULL when calculated | `fact.accession_number` |
 | source_filed_date | date | | Yes | When that filing was filed | `fact.filed_date` |
-| is_calculated | boolean | | No | True for Q4 = FY − Q1 − Q2 − Q3 (or a quarter derived from year-to-date values) | Rule |
+| is_calculated | boolean | | No | True for Q4 = FY − Q1 − Q2 − Q3 | Rule |
 | times_reported | tinyint | | No | Periodic filings that reported this period | Count of `fact` rows |
 | was_restated | boolean | | No | Those filings disagreed on the value | Distinct `fact.value` > 1 |
 
@@ -194,6 +194,7 @@ Every question will be one `SELECT` from one Gold table, with no join.
 | Truist deposits have gaps | `Deposits`: 26 of 47 quarter-ends | Open |
 | Q4 is rarely reported | 3-month periods ending 12-31: only Citigroup (2015–21), Morgan Stanley (2015–20), Capital One (2015–16) | Q4 will be calculated |
 | Repeats are common and sometimes disagree | 3,572 of 4,783 bank + tag + period combinations reported more than once; 336 with different values | "Most recently filed" rule; `times_reported`, `was_restated` will record it |
+| No quarter is reported only as year-to-date | Every bank has a 3-month profit value for every Q2 and Q3 from 2015 to 2026; the only gaps are Citigroup's 2026 Q2 and Q3, which aren't in companyfacts at all | Year-to-date values will be dropped, not used to work out quarters |
 | **Non-periodic forms repeat numbers, rounded** | In the raw data, JPMorgan's 2023 net income is `49,552,000,000` in three 10-Ks and `49,600,000,000` in a 2026 DEF 14A. Tag-map tags 2015+: 228 facts from 8-K, 5 from DEF 14A | Gold will read only 10-K, 10-Q and amendments |
 | Citigroup 2026 Q1–Q3 missing | 44 of 47 quarter-ends | Will be left NULL; Citigroup FY2026 will have `quarters_included` < 4, so its `net_income` will be NULL |
 | Client fiscal year is July–June | Business calendar: every fiscal year runs 07-01 to 06-30 once the 2017 error is fixed (planned for Silver) | `dim_date.fiscal_year`; FY2025 = quarters ending 2024-09-30 to 2025-06-30 |
@@ -202,5 +203,4 @@ Every question will be one `SELECT` from one Gold table, with no join.
 
 1. **Spot-check the `verify` tags** in `measure_tag_map.csv` against the 10-Ks: PNC and Truist `ProfitLoss`, Truist equity.
 2. **Truist deposits gap** (26 of 47 quarter-ends).
-3. **Year-to-date check:** does any bank report Q2 or Q3 only as 6- or 9-month values?
-4. **Older filings:** `fact_filing` would have only 108 rows until the older submissions files are ingested (question 6 history).
+3. **Older filings:** `fact_filing` would have only 108 rows until the older submissions files are ingested (question 6 history).

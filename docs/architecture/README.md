@@ -19,7 +19,7 @@ How data will move from the SEC EDGAR API (and the client's business calendar CS
 
 | Step | Notebook / script | Reads | Writes | Status |
 |---|---|---|---|---|
-| 1 | `ingestion.ipynb` | SEC EDGAR API (`companyfacts`, `submissions`; later `filings.files`); business calendar CSV (copied unchanged) | `data/bronze/<source>/<endpoint>/<pull_id>/` + `data/bronze/_manifests/<pull_id>.json` | Working; manifests, resume, `filings.files`, calendar copy and logging still to add |
+| 1 | `ingestion.ipynb` | SEC EDGAR API (`companyfacts`, `submissions`; later `filings.files`); business calendar CSV (copied unchanged) | `data/bronze/<source>/<endpoint>/<pull_id>/` + `data/bronze/_manifests/<pull_id>.json` | Built: logging, manifests, resume, `filings.files`, calendar copy |
 | 2 | `bronzeToSilver.ipynb` | All Bronze pulls, `reference/form_types.csv` | `data/silver/<table>.parquet` (6 SEC tables + `calendar_day`) | Designed ([Silver ERD](../ERD/silver/silver_erd.md), [data dictionary](../ERD/silver/silver_data_dictionary.md)) |
 | 3 | `silverToGold.ipynb` | Silver, `reference/measure_tag_map.csv` | `data/gold/<table>.parquet` (star schema) | Designed ([Gold ERD](../ERD/gold/gold_erd.md)) |
 | 4 | `goldToSQL.ipynb` | Gold files | SQL Server `BankFinancials` (tables, lookups, views) | Not started |
