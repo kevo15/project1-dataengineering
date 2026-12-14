@@ -32,21 +32,21 @@ Table company_ticker [note: '1 row per ticker listing | 70 rows'] {
 }
 
 // ---------------------------------------------------------------
-// Filings (source: submissions filings.recent, + filings.files later)
+// Filings (source: submissions filings.recent + the older filing files in filings.files)
 // ---------------------------------------------------------------
 
-Table form_type [note: 'Lookup to be built by hand from the SEC forms list | 1 row per form code'] {
+Table form_type [note: 'Lookup: every form code in filing and fact, described from reference/form_types.csv | 135 rows'] {
   form varchar(20) [pk, note: '10-K, 10-Q, 8-K, 424B2, ...']
-  description varchar(200)
+  description varchar(200) [null, note: 'NULL for codes not yet in form_types.csv']
   is_periodic_report boolean [note: 'true for 10-K, 10-Q and their /A amendments']
 }
 
-Table filing [note: '1 row per filing | 93,316 rows (recent only)'] {
+Table filing [note: '1 row per filing | 568,878 rows'] {
   accession_number varchar(20) [pk]
   cik varchar(10) [not null, ref: > company.cik]
   form varchar(20) [not null, ref: > form_type.form]
   filing_date date [not null]
-  report_date date [null, note: 'Only 3% filled, but 100% for 10-K/10-Q; needed for question 6']
+  report_date date [null, note: 'Only 7% filled, but 100% for 10-K/10-Q; needed for question 6']
   acceptance_datetime datetime
   act varchar(5) [null]
   file_number varchar(20) [null]
@@ -55,7 +55,7 @@ Table filing [note: '1 row per filing | 93,316 rows (recent only)'] {
   size_bytes int
   is_xbrl boolean
   is_inline_xbrl boolean
-  primary_document varchar(100)
+  primary_document varchar(100) [null, note: 'Empty for some of the oldest filings']
   primary_doc_description varchar(100) [null]
 }
 
@@ -73,7 +73,7 @@ Table concept [note: '1 row per taxonomy + tag | 2,934 rows'] {
   }
 }
 
-Table fact [note: '1 row per reported number | 482,593 rows'] {
+Table fact [note: '1 row per reported number | 483,737 rows'] {
   fact_id bigint [pk, note: 'Surrogate key, numbered in key order so reruns give the same IDs']
   cik varchar(10) [not null, ref: > company.cik]
   taxonomy varchar(20) [not null]
@@ -81,8 +81,8 @@ Table fact [note: '1 row per reported number | 482,593 rows'] {
   unit varchar(30) [not null, note: 'USD, shares, USD/shares, pure, ...']
   period_start date [null, note: 'NULL = point-in-time value (e.g. Assets)']
   period_end date [not null]
-  accession_number varchar(20) [not null, note: 'Logical link to filing; only 19% match until filings.files is ingested']
-  value decimal(28,6) [not null]
+  accession_number varchar(20) [not null, note: 'Links to filing; 100% match since the older filings are read']
+  value decimal(28,6) [not null, note: 'float64 in the Silver Parquet file; decimal(28,6) in SQL Server']
   fiscal_year int [null, note: 'Of the FILING, not of the period']
   fiscal_period varchar(2) [null, note: 'Of the FILING: Q1-Q4, FY']
   form varchar(20) [not null, ref: > form_type.form]

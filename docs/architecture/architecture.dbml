@@ -5,7 +5,7 @@
 Table "SEC EDGAR API" [note: 'data.sec.gov | no key, User-Agent header | max 10 req/s (pipeline uses 5) | 1 JSON per bank per call, 10 banks'] {
   companyfacts endpoint [note: '/api/xbrl/companyfacts/CIK##########.json: every tagged number']
   submissions endpoint [note: '/submissions/CIK##########.json: company profile + recent filings']
-  "filings.files" planned [note: 'Older filings, 239 extra calls (questions 6-7)']
+  "filings.files" endpoint [note: '/submissions/CIK##########-submissions-###.json: older filings (questions 6-7)']
 }
 
 Table "Business Calendar CSV" [note: 'From the client HR / Finance Ops: docs/business_calendar_from_hr.csv | fiscal year (July-June), holidays, business days | no API or key'] {
@@ -34,7 +34,7 @@ Table "ingestion.ipynb" [note: 'Calls the APIs, waits and retries on rate limits
   logs log
 }
 
-Table "bronzeToSilver.ipynb" [note: 'Planned: Flattens, types, cleans; reads every pull and keeps the newest copy; quality checks before writing'] {
+Table "bronzeToSilver.ipynb" [note: 'Flattens, types, cleans; reads every complete pull and keeps the newest copy; quality checks before writing'] {
   reads input
   lookups input
   writes output
@@ -59,14 +59,14 @@ Table "goldToSQL.ipynb" [note: 'Planned: Drop-and-recreate load, so re-running n
 // Data layers (local files)
 // ---------------------------------------------------------------------
 
-Table "Bronze" [note: 'data/bronze/ | raw JSON exactly as received | one folder per pull, never overwritten | 3 pulls so far'] {
+Table "Bronze" [note: 'data/bronze/ | raw JSON exactly as received | one folder per pull, never overwritten | Silver reads pulls with a complete manifest'] {
   "sec_edgar/companyfacts/<pull_id>/" json
   "sec_edgar/submissions/<pull_id>/" json
   "business_calendar/<pull_id>/" csv
-  "_manifests/<pull_id>.json" planned [note: 'One per pull: every file, its status, complete or incomplete']
+  "_manifests/<pull_id>.json" json [note: 'One per pull: every file, its status, complete or incomplete']
 }
 
-Table "Silver" [note: 'Planned: data/silver/<table>.parquet | cleaned, typed, normalized | replaced every run | see docs/ERD/silver/'] {
+Table "Silver" [note: 'data/silver/<table>.parquet | cleaned, typed, normalized | replaced every run | see docs/ERD/silver/'] {
   company parquet
   company_ticker parquet
   filing parquet
@@ -109,7 +109,7 @@ Table "analytics.ipynb" [note: 'Planned: Reads the views only (never the Gold fi
 // Transformation log
 // ---------------------------------------------------------------------
 
-Table "logs/transformation_log.csv" [note: 'Planned: Appended by every step, never cleared'] {
+Table "logs/transformation_log.csv" [note: 'Appended by every step, never cleared'] {
   run_start_end entry [note: 'run_id, start, end, final status']
   api_calls entry [note: 'every call, HTTP status, records returned, waits, retries, skips, failures']
   changes entry [note: 'files created/replaced, rows in -> rows out, rows dropped and why, tables loaded']
@@ -131,6 +131,8 @@ Ref: "ingestion.ipynb".writes - "Bronze"."business_calendar/<pull_id>/"
 // Step 2: Bronze -> Silver
 Ref: "Bronze"."sec_edgar/companyfacts/<pull_id>/" - "bronzeToSilver.ipynb".reads
 Ref: "Bronze"."sec_edgar/submissions/<pull_id>/" - "bronzeToSilver.ipynb".reads
+Ref: "Bronze"."business_calendar/<pull_id>/" - "bronzeToSilver.ipynb".reads
+Ref: "Bronze"."_manifests/<pull_id>.json" - "bronzeToSilver.ipynb".reads
 Ref: "reference files"."form_types.csv" - "bronzeToSilver.ipynb".lookups
 Ref: "bronzeToSilver.ipynb".writes - "Silver".fact
 

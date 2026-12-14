@@ -5,7 +5,7 @@
 | Client | A stock research team that compares the ten largest U.S. banks and today copies numbers out of PDF reports by hand |
 | Goal | Pull the banks' reported financials from the SEC EDGAR API, clean and model them through Bronze → Silver → Gold, load Gold into SQL Server, and answer the client's questions with SQL views, SQL analysis and Python charts |
 | Version | 1.0, submitted for approval 2026-12-10 |
-| Status | Bronze ingestion working (3 pulls saved); Silver and Gold designed; SQL not started |
+| Status | Bronze ingestion working (latest complete pull 2026-12-11); Silver built (`bronzeToSilver.ipynb`, 7 tables); Gold designed; SQL not started |
 
 **Detailed design documents** (this SDD summarizes them):
 
@@ -41,7 +41,7 @@
 | Paging | None. One request returns one whole company. The only "paging" is `submissions`: `filings.recent` holds the latest year or 1,000 filings (whichever is more) and lists the older ones as extra files under `filings.files`, which `ingestion.ipynb` fetches one by one |
 | Limits | 10 requests per second. `ingestion.ipynb` pauses 0.2 s between calls (5 per second) and retries a failed call after 2 s, 4 s and 8 s. It will also wait for the `Retry-After` header on `429`/`503`, and treat a `403` mid-run as a block and wait before retrying |
 
-**The business calendar.** The client provided the calendar as a CSV export (`docs/business_calendar_from_hr.csv`, 2000-07-01 to 2028-06-30). It will be treated like any other source: copied unchanged into Bronze with the same pull ID, then cleaned in Silver. The CSV is the only calendar source (there is no calendar API), so no key is needed.
+**The business calendar.** The client provided the calendar as a CSV export (`docs/business_calendar_from_hr.csv`, 2000-07-01 to 2028-06-30). It is treated like any other source: copied unchanged into Bronze with the same pull ID, then cleaned in Silver into `calendar_day`. The CSV is the only calendar source (there is no calendar API), so no key is needed.
 
 ## 1.2 What a raw response looks like
 
@@ -81,27 +81,28 @@ Raw excerpts are in [`ERD/silver/api_samples/`](ERD/silver/api_samples/).
 | Dates | 2015 onward for the answers; 2014 kept only so the 2015 growth, average-balance and EPS-change figures have a prior year |
 | Measures | 5: net income, diluted EPS, total assets, total deposits, stockholders' equity |
 | API calls per pull | 20 main files (10 companyfacts + 10 submissions) + any older filing files |
-| Size per pull | companyfacts ~88 MB, submissions ~24 MB for the 20 main files, measured on the three Bronze pulls so far (2026-11-30 to 2026-12-02; within 0.2 MB of each other). Older filing files not yet pulled |
-| Records (2026-12-01 pull) | 482,593 reported numbers (40,397 to 64,309 per bank, 652 to 1,050 tags per bank); 93,316 recent filings; 10,224 calendar days |
+| Size per pull | companyfacts ~88 MB, submissions ~24 MB for the 20 main files, measured on the three Bronze pulls so far (2026-11-30 to 2026-12-02; within 0.2 MB of each other), plus the older filing files (241 in the 2026-12-11 pull) |
+| Records (2026-12-01 pull, explored) | 482,593 reported numbers (40,397 to 64,309 per bank, 652 to 1,050 tags per bank); 93,316 recent filings; 10,224 calendar days |
+| Records in Silver (2026-12-11 pull) | 483,737 reported numbers; 568,878 filings (92,579 recent + 476,302 older, 1993-11-08 to 2026-12-11); 10,224 calendar days |
 | Records in Gold (estimated; not built yet) | ~2,300 clean values; ~470 bank-quarters; ~110 bank-years; ~470 periodic filings |
 
 Pulling the whole company file is the only option (no filtering by tag or date), so Bronze holds every tag; the scope will be applied in Gold. A larger scope (more banks, earlier years, more measures) will be a change to settings and reference files, not code: the bank list and start date are settings, and measures will come from `reference/measure_tag_map.csv`.
 
 ## 1.4 Fields kept
 
-Silver will keep a field if it is filled for at least 80% of rows **or** a question needs it, and will drop fields that repeat another field. Full list and reasons: [Silver ERD → What was trimmed](ERD/silver/silver_erd.md#what-was-trimmed).
+Silver keeps a field if it is filled for at least 80% of rows **or** a question needs it, and drops fields that repeat another field. Full list and reasons: [Silver ERD → What was trimmed](ERD/silver/silver_erd.md#what-was-trimmed).
 
-| Silver table | Fields to keep |
+| Silver table | Fields kept |
 |---|---|
 | `company` | CIK, legal name, entity type, SIC code and description, filer category, fiscal year end, state, EIN, phone, insider flags, business address |
 | `company_ticker` | CIK, ticker, exchange |
-| `filing` | Accession number, CIK, form, filing date, report date (only 3% filled, but 100% for 10-K/10-Q and needed for question 6), acceptance time, act, file and film numbers, core type, size, XBRL flags, primary document |
+| `filing` | Accession number, CIK, form, filing date, report date (only 7% filled, but 100% for 10-K/10-Q and needed for question 6), acceptance time, act, file and film numbers, core type, size, XBRL flags, primary document |
 | `concept` | Taxonomy, tag, label, description |
 | `fact` | CIK, taxonomy, tag, unit, period start and end, accession number, value, fiscal year and period of the filing, form, filed date, frame |
 | `calendar_day` | Date, fiscal year, fiscal quarter, fiscal quarter name, business day and holiday flags, holiday name, business day index (8 of 24 columns) |
-| `form_type` | Form code, description, periodic-report flag (to be made by hand) |
+| `form_type` | Form code, description (from `reference/form_types.csv`, made by hand), periodic-report flag |
 
-Fields to drop, for example: `lei` (10% filled), `website` and `description` (0%), the mailing address (identical to the business address for all 10 banks), `formerNames` (data joins on CIK, which never changes).
+Fields dropped, for example: `lei` (10% filled), `website` and `description` (0%), the mailing address (identical to the business address for all 10 banks), `formerNames` (data joins on CIK, which never changes).
 
 ## 1.5 Statistical summary (2026-12-01 pull, all 10 banks)
 
@@ -135,51 +136,53 @@ More detail: [Silver data dictionary → Numerical fields summary](ERD/silver/si
 
 | Kind | Handling |
 |---|---|
-| Failed API calls | Retried with waits (1.1). Today a call that still fails is reported and the run moves on. Next, after the last retry the file will be marked `failed` in the pull's manifest and the pull marked `incomplete`. Silver will read only `complete` pulls, so half a pull is never used as if it were whole |
-| Half-written files | Each file will be written as `.tmp` and renamed when complete, so a crash can't leave a file that looks finished |
-| Values that fail to convert (dates, numbers, booleans) | Will be counted and logged; Silver's quality checks will fail if any required column is affected |
-| Filer errors in the SEC data (e.g. 648 trillion shares, `Assets` = 0) | Will be kept exactly as reported in Silver and flagged in the log by a sanity range per tag; Gold will exclude flagged values. Silver is meant to be the faithful copy of the source, so it will never invent a "corrected" number |
-| Errors in the client's calendar | Will be fixed in Silver, because each one has a single correct answer readable from the file itself |
+| Failed API calls | Retried with waits (1.1). Today a call that still fails is reported and the run moves on. Next, after the last retry the file will be marked `failed` in the pull's manifest and the pull marked `incomplete`. Silver reads only `complete` pulls, so half a pull is never used as if it were whole |
+| Half-written files | Each file is written as `.tmp` and renamed when complete, so a crash can't leave a file that looks finished. Silver writes all 7 `.tmp` files before renaming any, so it never holds a mix of old and new tables |
+| Values that fail to convert (dates, numbers, booleans) | Silver stops the run, logs the error and writes nothing: a value that doesn't convert means the source format changed, so it is never quietly turned into NULL |
+| Filer errors in the SEC data (e.g. 648 trillion shares, `Assets` = 0) | Kept exactly as reported in Silver and flagged in the log by a sanity range per tag; Gold will exclude flagged values. Silver is meant to be the faithful copy of the source, so it never invents a "corrected" number |
+| Errors in the client's calendar | Fixed in Silver, because each one has a single correct answer readable from the file itself |
 
 ### Nulls
 
-- Empty strings will become NULL (90,197 filings have `reportDate` = `""`); `fy` = 0 will become NULL.
-- A missing `period_start` is meaningful (a balance on a date), so it will stay NULL.
+- Empty strings become NULL (529,750 of 568,878 filings have `reportDate` = `""`); `fy` = 0 becomes NULL (997 facts).
+- A missing `period_start` is meaningful (a balance on a date), so it stays NULL.
 - In Gold, missing will stay missing: a quarter that wasn't reported will be NULL, never zero (Citigroup's 2026 Q1–Q3 are absent from companyfacts). A ratio or growth rate with a NULL or zero denominator will be NULL. A client fiscal year with fewer than four quarters will get a NULL total, so a partial year never looks like a low one.
 
 ### Duplicates
 
 | Kind | Handling |
 |---|---|
-| Same record in several Bronze pulls | Silver will keep one copy per primary key, from the newest pull |
-| Same period reported in several filings (last year's profit repeated for comparison) | Silver will keep every repeat (each belongs to a different filing). Gold will keep **one** per bank, measure, period type and period end: the most recently filed, from 10-K/10-Q/amendments only; ties go to the 10-K, then the highest accession number. In the raw data, 336 of 3,572 repeated periods disagree, so restated values will be flagged (`was_restated`) and the count kept (`times_reported`) |
-| Exact duplicate rows in the calendar | Will be removed |
+| Same record in several Bronze pulls | Silver keeps one copy per primary key, from the newest pull. Lists replaced as a whole (a bank's tickers, the HR calendar) take the newest pull's whole list, so a delisted ticker doesn't linger |
+| Same filing listed under two banks | 3 Schedule 13G filings (2002–2004) appear under both JPMorgan and Capital One. Silver keeps the filer's row (the CIK at the start of the accession number) and logs the other |
+| Same period reported in several filings (last year's profit repeated for comparison) | Silver keeps every repeat (each belongs to a different filing). Gold will keep **one** per bank, measure, period type and period end: the most recently filed, from 10-K/10-Q/amendments only; ties go to the 10-K, then the highest accession number. In the raw data, 336 of 3,572 repeated periods disagree, so restated values will be flagged (`was_restated`) and the count kept (`times_reported`) |
+| Exact duplicate rows in the calendar | Removed (4 days) |
 
 ### Outliers
 
-Each unit's values were sorted and the extremes checked. Real extremes (80.8 trillion in derivative notional amounts, negative EPS in 2008–2009) will be kept. Filer errors are listed in [Outliers and errors](ERD/silver/silver_data_dictionary.md#outliers-and-errors); none affects the questions as scoped (the tags aren't used or the dates are before 2014), and the sanity ranges will exclude any that would.
+Each unit's values were sorted and the extremes checked. Real extremes (80.8 trillion in derivative notional amounts, negative EPS in 2008–2009) are kept. Filer errors are listed in [Outliers and errors](ERD/silver/silver_data_dictionary.md#outliers-and-errors); none affects the questions as scoped (the tags aren't used or the dates are before 2014), and the sanity ranges will exclude any that would.
 
 ### Business calendar problems
 
-The calendar is a hand-maintained spreadsheet export with 13 problems, all to be fixed in Silver and logged: a byte-order mark, a column name with a trailing space, 4 non-data rows (blank rows, a repeated header, a "Last updated" footer), extra spaces, mixed date formats, 4 duplicate days, 3 missing days (to be logged, not invented; none is a quarter end), 7 days with the wrong fiscal year (to be taken instead from `fiscal_quarter_name`, which is right on every row), 2 blank quarters, booleans written 10 ways, thousands separators, one `business_day_index` typo, and one holiday marked as a business day. 10,232 rows in the file → 10,224 clean days expected. Full list: [Calendar data problems](ERD/silver/silver_data_dictionary.md#calendar-data-problems).
+The calendar is a hand-maintained spreadsheet export with 13 problems, all fixed in Silver and logged: a byte-order mark, a column name with a trailing space, 4 non-data rows (blank rows, a repeated header, a "Last updated" footer), extra spaces, mixed date formats, 4 duplicate days, 3 missing days (logged, not invented; none is a quarter end), 7 days with the wrong fiscal year (taken instead from `fiscal_quarter_name`, which is right on every row), 2 blank quarters, booleans written 10 ways, thousands separators, one `business_day_index` typo, and one holiday marked as a business day. 10,232 rows in the file → 10,224 clean days. Full list: [Calendar data problems](ERD/silver/silver_data_dictionary.md#calendar-data-problems).
 
 ### Silver quality standards
 
-`bronzeToSilver.ipynb` will check each table before writing it. If any check fails, nothing will be written and the failure will be logged.
+`bronzeToSilver.ipynb` checks every table before writing any of them. If a hard check fails, nothing is written, the failure is logged and the run is marked failed; the Silver files from the last good run stay as they were. All hard checks pass on the 2026-12-11 pull. Report-only findings (form codes without a description, values outside a sanity range) are logged as warnings.
 
 | Standard | Check |
 |---|---|
 | One row per thing | Primary key unique in every table (fact: the 7-column natural key) |
 | Required values present | Columns marked not-null have no nulls |
-| Keys match | CIK is 10-digit text everywhere; every `cik` exists in `company`; every `form` exists in `form_type` |
+| Keys match | CIK is 10-digit text everywhere; every `cik` exists in `company`; every `form` exists in `form_type`; every fact's tag exists in `concept` and its filing in `filing` |
 | Types right | Dates are dates, booleans are booleans, numbers are numbers; zero conversion failures in required columns |
-| Nothing lost silently | Rows in → rows out logged for every step; every dropped row will have a logged reason |
+| Nothing lost silently | Rows in → rows out logged for every step; every dropped row has a logged reason |
+| Question 6 data complete | Every 10-K and 10-Q has a report date (1,249 of 1,249) |
 | Calendar consistent | Dates unique; fiscal year = calendar year + 1 for July–December and = calendar year for January–June; every quarter end from 2015 to 2026 present |
 | Faithful | Values, units and repeated reports kept as the SEC published them |
 
 ## 1.7 Combining with other sources
 
-The two SEC endpoints will be combined with each other: `submissions` gives the bank names and filings, `companyfacts` gives the numbers, joined on CIK (padded to 10 digits, because companyfacts stores it as a number) and on accession number. Three more sources are needed:
+The two SEC endpoints are combined with each other: `submissions` gives the bank names and filings, `companyfacts` gives the numbers, joined on CIK (padded to 10 digits, because companyfacts stores it as a number) and on accession number. Three more sources are needed:
 
 | Source | Why | Question |
 |---|---|---|
@@ -196,7 +199,7 @@ The two SEC endpoints will be combined with each other: `submissions` gives the 
 | Calendar field used | `fiscal_year` (client fiscal year, July to June, named for the year it ends) |
 | Result | FY2025 = quarters ending 2024-09-30, 2024-12-31, 2025-03-31, 2025-06-30. FY2026 = quarters ending 2025-09-30 to 2026-06-30 |
 
-Gold's `dim_date` will be generated for every day from 2014-01-01 to 2026-12-31 and take `fiscal_year` from `calendar_day`, so the 3 days missing from the client's file will still exist as dates (with a NULL fiscal year). The other calendar fields (holidays, business days) will be kept in Silver but are not needed by the chosen questions.
+Gold's `dim_date` will be generated for every day from 2014-01-01 to 2026-12-31 and take `fiscal_year` from `calendar_day`, so the 3 days missing from the client's file will still exist as dates (with a NULL fiscal year). The other calendar fields (holidays, business days) are kept in Silver but are not needed by the chosen questions.
 
 ---
 
@@ -209,30 +212,30 @@ Gold's `dim_date` will be generated for every day from 2014-01-01 to 2026-12-31 
 | Step | Notebook / script | Reads | Writes |
 |---|---|---|---|
 | 1 | `ingestion.ipynb` (built: logging, manifest, resume, older filings, calendar copy; first full run pending) | SEC EDGAR API; business calendar CSV | `data/bronze/` (raw files, one folder per pull) + a manifest per pull |
-| 2 | `bronzeToSilver.ipynb` (to build) | Every complete Bronze pull; `reference/form_types.csv` | `data/silver/<table>.parquet` |
+| 2 | `bronzeToSilver.ipynb` (built) | Every complete Bronze pull; `reference/form_types.csv` | `data/silver/<table>.parquet` |
 | 3 | `silverToGold.ipynb` (to build) | Silver; `reference/measure_tag_map.csv` | `data/gold/<table>.parquet` |
 | 4 | `goldToSQL.ipynb` (to build) | Gold files; `sql/views.sql` | SQL Server database `BankFinancials`: tables, lookups, views |
 | 5 | `sql/analysis.sql` (to write) | Views | The answers, in SQL |
 | 5 | `analytics.ipynb` (to build) | Views only (never the Gold files) | Charts and written interpretation |
 | all | every notebook | | `logs/transformation_log.csv` (appended, never cleared) |
 
-The notebooks will be run by hand, in order. Each one will read one layer and write the next, so each stage can be run and checked on its own. Shared code (settings and the log helper) will live in one small module, `pipeline_utils.py`, imported by every notebook. More: [Architecture → Design decisions](architecture/README.md#design-decisions-the-diagram-shows).
+The notebooks are run by hand, in order. Each one reads one layer and writes the next, so each stage can be run and checked on its own. Shared code (settings and the log helper) lives in one small module, `pipeline_utils.py`, imported by every notebook. More: [Architecture → Design decisions](architecture/README.md#design-decisions-the-diagram-shows).
 
 ## 2.2 Silver layer model
 
 ![Silver ERD](ERD/silver/silver_erd.png)
 
-| Table | One row per | Primary key | Expected rows (2026-12-01 pull) |
+| Table | One row per | Primary key | Rows (2026-12-11 pull) |
 |---|---|---|---|
 | `company` | bank | `cik` | 10 |
 | `company_ticker` | ticker listing | `cik` + `ticker` | 70 |
-| `form_type` | SEC form code (lookup) | `form` | 55 + 2 |
-| `filing` | filing sent to the SEC | `accession_number` | 93,316 (recent only) |
+| `form_type` | SEC form code (lookup) | `form` | 135 (57 described) |
+| `filing` | filing sent to the SEC | `accession_number` | 568,878 |
 | `concept` | metric (XBRL tag) | `taxonomy` + `tag` | 2,934 |
-| `fact` | reported number | `fact_id` (unique on 7 columns) | 482,593 |
+| `fact` | reported number | `fact_id` (unique on 7 columns) | 483,737 |
 | `calendar_day` | calendar date | `calendar_date` | 10,224 |
 
-**Why this model.** The rule: *if one company can have many of something, it gets its own table.* Filings, tickers, metrics and reported numbers all repeat inside one company's JSON, so each gets a table; single values stay as columns on `company`. `concept` will hold each tag's label and description once instead of on 480,000 facts. Keys are the SEC's own (`cik`, `accession_number`). A fact's natural key needs seven columns and includes the sometimes-NULL `period_start`, so `fact` has a surrogate `fact_id` with the seven columns as a unique constraint. There is no many-to-many: a number repeated in a later filing is a separate fact belonging to that filing. Silver will keep every tag and every date, so it can support questions beyond this brief. `calendar_day` is a separate source that links to the SEC data only by date. Full reasoning: [Silver ERD](ERD/silver/silver_erd.md).
+**Why this model.** The rule: *if one company can have many of something, it gets its own table.* Filings, tickers, metrics and reported numbers all repeat inside one company's JSON, so each gets a table; single values stay as columns on `company`. `concept` holds each tag's label and description once instead of on 480,000 facts. Keys are the SEC's own (`cik`, `accession_number`). A fact's natural key needs seven columns and includes the sometimes-NULL `period_start`, so `fact` has a surrogate `fact_id` with the seven columns as a unique constraint. There is no many-to-many: a number repeated in a later filing is a separate fact belonging to that filing. Silver keeps every tag and every date, so it can support questions beyond this brief. `calendar_day` is a separate source that links to the SEC data only by date. Full reasoning: [Silver ERD](ERD/silver/silver_erd.md).
 
 ## 2.3 Gold layer model
 
@@ -308,33 +311,33 @@ Project1/
 └── .env.example                   # blank template
 ```
 
-This is the planned layout; today the project has `ingestion.ipynb`, `explore.ipynb`, `pipeline_utils.py`, both `reference/` files, `docs/`, `logs/transformation_log.csv`, an empty `sql/`, and the two `sec_edgar` Bronze folders. The folder path shows the source (`sec_edgar`, `business_calendar`), the endpoint (`companyfacts`, `submissions`) and the ingestion time (`<pull_id>`). Silver and Gold will be Parquet, which keeps the data types between notebooks.
+This is the planned layout; today the project has `ingestion.ipynb`, `bronzeToSilver.ipynb`, `explore.ipynb`, `pipeline_utils.py`, both `reference/` files, `docs/`, `logs/transformation_log.csv`, an empty `sql/`, the Bronze folders (`sec_edgar` and `business_calendar`) and the 7 Silver files. The folder path shows the source (`sec_edgar`, `business_calendar`), the endpoint (`companyfacts`, `submissions`) and the ingestion time (`<pull_id>`). Silver is Parquet (and Gold will be too), which keeps the data types between notebooks.
 
 ## 2.6 Repeated pulls
 
 - **Organized by ingestion time.** Each run of `ingestion.ipynb` gets a `pull_id` from the time it started (e.g. `2026-12-01T093846`) and writes a new folder. An earlier pull is never overwritten; a file that already exists raises an error instead. The SEC returns a company's full history every time, so organizing by the period a request covers doesn't apply.
-- **A manifest per pull** (`data/bronze/_manifests/<pull_id>.json`) records every expected file: URL, HTTP status, time, size, records and `saved`/`failed`, and the pull's overall status, `complete` or `incomplete`. It is rewritten after every file, so it always matches what's on disk. Metadata sits beside the raw files, never inside them. Each file is written as `.tmp` and renamed when complete, so a crash can't leave a half-written file. Pulls made before manifests existed have none, so Silver will not read them.
+- **A manifest per pull** (`data/bronze/_manifests/<pull_id>.json`) records every expected file: URL, HTTP status, time, size, records and `saved`/`failed`, and the pull's overall status, `complete` or `incomplete`. It is rewritten after every file, so it always matches what's on disk. Metadata sits beside the raw files, never inside them. Each file is written as `.tmp` and renamed when complete, so a crash can't leave a half-written file. Pulls made before manifests existed have none, so Silver doesn't read them; it logs each one as skipped.
 - **Resume.** If the newest pull is `incomplete`, the next run reuses its `pull_id`, skips files already saved and valid, and fetches only the rest. An interrupted-then-resumed pull ends up the same as one that never stopped.
-- **Silver will read every complete pull** and keep one copy of each record (newest pull wins), so overlapping pulls never create duplicates. Each Silver row will record the `pull_id` it came from.
+- **Silver reads every complete pull** and keeps one copy of each record (newest pull wins), so overlapping pulls never create duplicates. Each Silver row records the `pull_id` it came from.
 
 ## 2.7 Logging, idempotency and settings
 
-**Transformation log.** One file, `logs/transformation_log.csv`, will be appended by every notebook and never cleared. Columns: `timestamp`, `run_id`, `stage`, `step`, `input`, `output`, `action`, `rows_in`, `rows_out`, `status`, `performed_by`. API calls will be logged with the URL requested, HTTP status, and bytes and records returned; waits, retries and failures will be logged too. `performed_by` comes from `.env`.
+**Transformation log.** One file, `logs/transformation_log.csv`, is appended by every notebook and never cleared. Columns: `timestamp`, `run_id`, `stage`, `step`, `input`, `output`, `action`, `rows_in`, `rows_out`, `status`, `performed_by`. API calls are logged with the URL requested, HTTP status, and bytes and records returned; waits, retries and failures are logged too. Silver logs rows in and out for every table, each data problem it fixes or skips, and each quality check that fails or warns. `performed_by` comes from `.env`.
 
-**Copy at every stage.** Bronze (raw), Silver and Gold will all stay on disk, and Gold will also be in SQL Server, which meets the requirement to keep the data at every stage.
+**Copy at every stage.** Bronze (raw) and Silver stay on disk, Gold will too, and Gold will also be in SQL Server, which meets the requirement to keep the data at every stage.
 
 **Idempotency.**
 
 | Step | How a rerun will give the same result |
 |---|---|
 | `ingestion.ipynb` | Adds a new pull by design (working today); will resume an incomplete one instead of starting over |
-| `bronzeToSilver.ipynb` | Will rebuild every table from all complete pulls and replace the files; `fact_id` will be numbered in key order, so it's the same every run |
+| `bronzeToSilver.ipynb` | Rebuilds every table from all complete pulls and replaces the files; `fact_id` is numbered in key order, so it's the same every run |
 | `silverToGold.ipynb` | Will rebuild every table from Silver and replace the files |
 | `goldToSQL.ipynb` | Will drop and recreate each table, load it, recreate the views (`CREATE OR ALTER VIEW`), and compare each table's row count with its file |
 
 Check: each notebook will be run twice and the row counts in the log compared; they must match.
 
-**Settings and portability.** `.env` holds `SEC_USER_AGENT` and `PERFORMED_BY`, and will hold the database connection (one SQLAlchemy connection URL). Nothing secret is typed into a notebook or committed. `goldToSQL.ipynb` will load through SQLAlchemy using generic column types, so switching from SQL Server to PostgreSQL will mean changing the connection URL and the driver; only the `CREATE OR ALTER VIEW` wording in `views.sql` will be SQL Server specific. Bronze is saved as raw bytes, so pandas never changes a value before Silver; the calendar CSV will be read as text in Silver before any type is set.
+**Settings and portability.** `.env` holds `SEC_USER_AGENT` and `PERFORMED_BY`, and will hold the database connection (one SQLAlchemy connection URL). Nothing secret is typed into a notebook or committed. `goldToSQL.ipynb` will load through SQLAlchemy using generic column types, so switching from SQL Server to PostgreSQL will mean changing the connection URL and the driver; only the `CREATE OR ALTER VIEW` wording in `views.sql` will be SQL Server specific. Bronze is saved as raw bytes, so pandas never changes a value before Silver; the calendar CSV is read as text in Silver before any type is set.
 
 ---
 
@@ -362,7 +365,7 @@ The brief has nine questions and requires at least four. This pipeline will answ
 | Citigroup's 2026 Q1–Q3 are missing from companyfacts | Its 2026 quarters will be NULL and its FY2026 total NULL (`quarters_included` < 4) | Will be shown as incomplete, not as a low number; later pulls will be checked |
 | PNC and Truist report profit as `ProfitLoss` (includes non-controlling interests) | Small difference from "net income attributable to the company" | Will be spot-checked against their 10-Ks before building Gold |
 | Truist deposits cover 26 of 47 quarter-ends | Gaps in question 2 for Truist | The tag will be investigated; otherwise left NULL |
-| Older filings not yet ingested | Question 6 has 108 filings until they are | Will be added to `ingestion.ipynb` before Silver is built |
+| 78 form codes have no description yet | Those codes (2,981 filings, mostly forms no longer used) show without a readable name; the 10-K and 10-Q filings question 6 uses are described | Add rows to `reference/form_types.csv`; each run lists the missing codes in the log |
 
 ---
 
@@ -370,4 +373,8 @@ The brief has nine questions and requires at least four. This pipeline will answ
 
 | Date | Change | Why |
 |---|---|---|
-| | *None yet* | |
+| 2026-12-14 | `filing.primary_document` can be NULL | Empty for 5,909 of the oldest filings, which only appear now that the older filing files are read |
+| 2026-12-14 | `form_type` is built from every form code in the data; `description` can be NULL | The older filings bring 135 codes; 78 aren't in `form_types.csv` yet. Keeping them (with a NULL description) keeps every filing's link to `form_type` |
+| 2026-12-14 | A filing listed under two banks keeps only the filer's row | 3 Schedule 13G filings appear under both JPMorgan and Capital One; `accession_number` must be unique and `cik` means the filer |
+| 2026-12-14 | Tickers and the calendar take the newest pull's whole list | Keeping the newest copy of each ticker would keep a delisted ticker forever |
+| 2026-12-14 | `fact.value` is `float64` in Silver; `decimal(28,6)` only in SQL Server | Parquet and pandas have no fixed-decimal type that is simple to use; `float64` is accurate to about 15 significant digits, more than any value in the data needs |
