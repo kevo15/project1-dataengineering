@@ -20,7 +20,7 @@ Table "reference files" [note: 'Hand-made CSVs, committed to Git'] {
 Table ".env settings" [note: 'Local only, never committed; .env.example is the blank template'] {
   SEC_USER_AGENT setting
   PERFORMED_BY setting
-  DATABASE_URL planned [note: 'SQLAlchemy connection URL']
+  DATABASE_URL setting [note: 'SQLAlchemy connection URL']
 }
 
 // ---------------------------------------------------------------------
@@ -48,7 +48,7 @@ Table "silverToGold.ipynb" [note: 'Periodic forms only, 2015+, one value per per
   logs log
 }
 
-Table "goldToSQL.ipynb" [note: 'Planned: Drop-and-recreate load, so re-running never duplicates; DB details in one place'] {
+Table "goldToSQL.ipynb" [note: 'Drop-and-recreate load, so re-running never duplicates; DB details in one place'] {
   reads input
   settings config
   writes output
@@ -89,18 +89,18 @@ Table "Gold" [note: 'data/gold/<table>.parquet | star schema around the question
 // Database and outputs
 // ---------------------------------------------------------------------
 
-Table "SQL Server: BankFinancials" [note: 'Planned: Local SQL Server; analysts work here'] {
+Table "SQL Server: BankFinancials" [note: 'Local SQL Server; analysts work here'] {
   gold_tables table [note: 'Same names as the Gold files']
   lookup_tables table [note: 'lkp_form_type, lkp_period_type, dim_measure']
   "sql/views.sql" view [note: 'vw_quarterly_profit (Q1), vw_asset_deposit_growth (Q2), vw_roa_roe_rank (Q3), vw_eps_yoy (Q5), vw_filing_speed (Q6), vw_fiscal_year_profit (Q9)']
 }
 
-Table "sql/analysis.sql" [note: 'Planned: One query per client question; the answers come from SQL, not pandas'] {
+Table "sql/analysis.sql" [note: 'Queries per client question; the answers come from SQL, not pandas'] {
   reads views
   answers output
 }
 
-Table "analytics.ipynb" [note: 'Planned: Reads the views only (never the Gold files); charts + written interpretation'] {
+Table "analytics.ipynb" [note: 'Reads the views only (never the Gold files); charts + written interpretation'] {
   reads views
   charts output
 }

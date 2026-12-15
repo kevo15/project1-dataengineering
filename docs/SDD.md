@@ -5,7 +5,7 @@
 | Client | A stock research team that compares the ten largest U.S. banks and today copies numbers out of PDF reports by hand |
 | Goal | Pull the banks' reported financials from the SEC EDGAR API, clean and model them through Bronze → Silver → Gold, load Gold into SQL Server, and answer the client's questions with SQL views, SQL analysis and Python charts |
 | Version | 1.0, submitted for approval 2026-12-10 |
-| Status | Bronze ingestion working (latest complete pull 2026-12-11); Silver built (`bronzeToSilver.ipynb`, 7 tables); Gold built (`silverToGold.ipynb`, 10 tables); SQL not started |
+| Status | Bronze ingestion working (latest complete pull 2026-12-11); Silver built (`bronzeToSilver.ipynb`, 7 tables); Gold built (`silverToGold.ipynb`, 10 tables); SQL Server loaded (`goldToSQL.ipynb`: 10 tables, 6 views from `sql/views.sql`); answers built (`sql/analysis.sql`, 9 queries; `analytics.ipynb`, a chart and a written answer per question) |
 
 **Detailed design documents** (this SDD summarizes them):
 
@@ -214,9 +214,9 @@ Gold's `dim_date` is generated for every day from 2014-01-01 to 2026-12-31 (4,74
 | 1 | `ingestion.ipynb` (built: logging, manifest, resume, older filings, calendar copy; first full run pending) | SEC EDGAR API; business calendar CSV | `data/bronze/` (raw files, one folder per pull) + a manifest per pull |
 | 2 | `bronzeToSilver.ipynb` (built) | Every complete Bronze pull; `reference/form_types.csv` | `data/silver/<table>.parquet` |
 | 3 | `silverToGold.ipynb` (built) | Silver; `reference/measure_tag_map.csv` | `data/gold/<table>.parquet` |
-| 4 | `goldToSQL.ipynb` (to build) | Gold files; `sql/views.sql` | SQL Server database `BankFinancials`: tables, lookups, views |
-| 5 | `sql/analysis.sql` (to write) | Views | The answers, in SQL |
-| 5 | `analytics.ipynb` (to build) | Views only (never the Gold files) | Charts and written interpretation |
+| 4 | `goldToSQL.ipynb` (built) | Gold files; `sql/views.sql` | SQL Server database `BankFinancials`: tables, lookups, views |
+| 5 | `sql/analysis.sql` (written) | Views | The answers, in SQL |
+| 5 | `analytics.ipynb` (built) | Views only (never the Gold files) | Charts and written interpretation |
 | all | every notebook | | `logs/transformation_log.csv` (appended, never cleared) |
 
 The notebooks are run by hand, in order. Each one reads one layer and writes the next, so each stage can be run and checked on its own. Shared code (settings and the log helper) lives in one small module, `pipeline_utils.py`, imported by every notebook. More: [Architecture → Design decisions](architecture/README.md#design-decisions-the-diagram-shows).
@@ -269,18 +269,18 @@ Bank names and quarter labels are copied onto the fact tables so each question i
 - Q4 profit is calculated as full year − Q1 − Q2 − Q3, because only three banks ever report a Q4 directly (102 calculated; a quality check confirms each adds back up to the year).
 - ROA and ROE use the average of prior and current year-end balances.
 
-**SQL Server lookups:** `lkp_form_type` (form codes), `lkp_period_type` (period codes) and `dim_measure` (measure names) will be loaded, so no analyst has to memorize a code.
+**SQL Server lookups:** `lkp_form_type` (form codes), `lkp_period_type` (period codes) and `dim_measure` (measure names) are loaded, so no analyst has to memorize a code. `vw_filing_speed` joins `lkp_form_type` to show each form's name.
 
-**Views** (to be written in `sql/views.sql`)
+**Views** (`sql/views.sql`, created by `goldToSQL.ipynb` after every load; row counts from the 2026-12-14 runs)
 
-| View | Built on | Question |
-|---|---|---|
-| `vw_quarterly_profit` | `fact_quarterly_financials` | 1 |
-| `vw_asset_deposit_growth` | `fact_quarterly_financials` | 2 |
-| `vw_roa_roe_rank` | `fact_annual_metrics` | 3 |
-| `vw_eps_yoy` | `fact_annual_metrics` | 5 |
-| `vw_filing_speed` | `fact_filing` | 6 |
-| `vw_fiscal_year_profit` | `agg_fiscal_year_income` | 9 |
+| View | Built on | Question | Rows |
+|---|---|---|---|
+| `vw_quarterly_profit` | `fact_quarterly_financials`, the 20 quarters back from the latest quarter end | 1 | 197 (Citigroup's 3 missing 2026 quarters are absent) |
+| `vw_asset_deposit_growth` | `fact_quarterly_financials` | 2 | 467 |
+| `vw_roa_roe_rank` | `fact_annual_metrics` | 3 | 110 |
+| `vw_eps_yoy` | `fact_annual_metrics` | 5 | 110 |
+| `vw_filing_speed` | `fact_filing` + `lkp_form_type`, 10-K and 10-Q only | 6 | 470 |
+| `vw_fiscal_year_profit` | `agg_fiscal_year_income`, with `is_complete_year` | 9 | 20 |
 
 ## 2.5 Folder structure
 
@@ -311,7 +311,7 @@ Project1/
 └── .env.example                   # blank template
 ```
 
-This is the planned layout; today the project has `ingestion.ipynb`, `bronzeToSilver.ipynb`, `silverToGold.ipynb`, `explore.ipynb`, `pipeline_utils.py`, both `reference/` files, `docs/`, `logs/transformation_log.csv`, an empty `sql/`, the Bronze folders (`sec_edgar` and `business_calendar`), the 7 Silver files and the 10 Gold files. The folder path shows the source (`sec_edgar`, `business_calendar`), the endpoint (`companyfacts`, `submissions`) and the ingestion time (`<pull_id>`). Silver and Gold are Parquet, which keeps the data types between notebooks.
+This is the planned layout; today the project has `ingestion.ipynb`, `bronzeToSilver.ipynb`, `silverToGold.ipynb`, `explore.ipynb`, `pipeline_utils.py`, both `reference/` files, `docs/`, `logs/transformation_log.csv`, `goldToSQL.ipynb`, `analytics.ipynb`, `sql/views.sql`, `sql/analysis.sql`, the Bronze folders (`sec_edgar` and `business_calendar`), the 7 Silver files and the 10 Gold files. The folder path shows the source (`sec_edgar`, `business_calendar`), the endpoint (`companyfacts`, `submissions`) and the ingestion time (`<pull_id>`). Silver and Gold are Parquet, which keeps the data types between notebooks.
 
 ## 2.6 Repeated pulls
 
@@ -333,28 +333,28 @@ This is the planned layout; today the project has `ingestion.ipynb`, `bronzeToSi
 | `ingestion.ipynb` | Adds a new pull by design (working today); will resume an incomplete one instead of starting over |
 | `bronzeToSilver.ipynb` | Rebuilds every table from all complete pulls and replaces the files; `fact_id` is numbered in key order, so it's the same every run |
 | `silverToGold.ipynb` | Rebuilds every table from Silver and replaces the files (all 10 written first as `.tmp`, then renamed). Run twice on 2026-12-14: every logged step and row count identical |
-| `goldToSQL.ipynb` | Will drop and recreate each table, load it, recreate the views (`CREATE OR ALTER VIEW`), and compare each table's row count with its file |
+| `goldToSQL.ipynb` | Drops and recreates the 10 tables and loads them in one transaction (a failure keeps the previous tables), compares each table's row count with its file, then recreates the views (`CREATE OR ALTER VIEW`). Run three times on 2026-12-14: every logged step and row count identical |
 
-Check: each notebook will be run twice and the row counts in the log compared; they must match.
+Check: each notebook is run twice and the row counts in the log compared. They must match. Done for Gold and SQL. Silver and ingestion are still to be compared.
 
-**Settings and portability.** `.env` holds `SEC_USER_AGENT` and `PERFORMED_BY`, and will hold the database connection (one SQLAlchemy connection URL). Nothing secret is typed into a notebook or committed. `goldToSQL.ipynb` will load through SQLAlchemy using generic column types, so switching from SQL Server to PostgreSQL will mean changing the connection URL and the driver; only the `CREATE OR ALTER VIEW` wording in `views.sql` will be SQL Server specific. Bronze is saved as raw bytes, so pandas never changes a value before Silver; the calendar CSV is read as text in Silver before any type is set.
+**Settings and portability.** `.env` holds `SEC_USER_AGENT` and `PERFORMED_BY`, and the database connection (`DATABASE_URL`, one SQLAlchemy connection URL, never printed or logged). Nothing secret is typed into a notebook or committed. `goldToSQL.ipynb` loads through SQLAlchemy using generic column types, so switching from SQL Server to PostgreSQL would mean changing the connection URL and the driver. Only `views.sql` is SQL Server specific (`CREATE OR ALTER VIEW`, `GO`, `DATEADD`). Bronze is saved as raw bytes, so pandas never changes a value before Silver; the calendar CSV is read as text in Silver before any type is set.
 
 ---
 
 # 3. Use Case
 
-The brief has nine questions and requires at least four. This pipeline will answer **six: questions 1, 2, 3, 5, 6 and 9**, with no substitutions. Every answer will compare the ten banks across time.
+The brief has nine questions and requires at least four. This pipeline answers **six: questions 1, 2, 3, 5, 6 and 9**, with no substitutions. Every answer compares the ten banks across time.
 
-| Q | Question | How it will be answered | View | Chart |
+| Q | Question | How it is answered | View | Chart (`analytics.ipynb`) |
 |---|---|---|---|---|
-| 1 | What was each bank's profit in every quarter of the last 5 years? | Each bank's profit tag; three-month periods only; one value per quarter (most recently filed); Q4 calculated from the full year. `fact_quarterly_financials.net_income`, last 20 quarters | `vw_quarterly_profit` | Line chart, profit by quarter, one line per bank |
-| 2 | Which banks grew total assets and deposits fastest? | Quarter-end balances (one per bank per quarter); year-over-year growth against the same quarter a year earlier; banks ranked by average growth over the last 5 years | `vw_asset_deposit_growth` | Bar chart of average growth per bank, assets and deposits side by side |
-| 3 | How do the banks rank on return on assets and return on equity each year? | Full-year profit ÷ average of prior and current year-end assets (ROA) or equity (ROE); ranked 1–10 per year | `vw_roa_roe_rank` | Heatmap of rank by bank and year |
-| 5 | How have earnings per share changed year over year? | Full-year diluted EPS, one per year; change = (this − last) ÷ \|last\| | `vw_eps_yoy` | Line chart of EPS by year, one line per bank |
-| 6 | How quickly does each bank file after a quarter ends? | 10-K and 10-Q filings only; days from report date to filing date | `vw_filing_speed` | Box plot of days to file per bank, 10-Q and 10-K apart |
-| 9 | What did each bank earn in the client's fiscal years 2025 and 2026? | Quarterly profit from question 1 (with calculated Q4s); each quarter end looked up in the client's calendar for its fiscal year; four quarters summed; NULL if a quarter is missing | `vw_fiscal_year_profit` | Grouped bars, FY2025 vs FY2026 per bank |
+| 1 | What was each bank's profit in every quarter of the last 5 years? | Each bank's profit tag; three-month periods only; one value per quarter (most recently filed); Q4 calculated from the full year. `fact_quarterly_financials.net_income`, last 20 quarters | `vw_quarterly_profit` | Small multiples: one panel per bank on a shared scale, profit by quarter, calculated Q4s marked |
+| 2 | Which banks grew total assets and deposits fastest? | Quarter-end balances (one per bank per quarter); growth from the end of 2015 to the end of 2025 (10 years, the latest year end where every bank has both balances), also as an average yearly rate; banks ranked | `vw_asset_deposit_growth` | Two bar charts, assets and deposits, each sorted by its own growth |
+| 3 | How do the banks rank on return on assets and return on equity each year? | Full-year profit ÷ average of prior and current year-end assets (ROA) or equity (ROE); ranked 1–10 per year | `vw_roa_roe_rank` | Two rank grids (ROA, ROE), bank by year, each sorted by its own average rank |
+| 5 | How have earnings per share changed year over year? | Full-year diluted EPS, one per year; change = (this − last) ÷ \|last\| | `vw_eps_yoy` | Grid of yearly % change, bank by year, blue for a rise and red for a fall (color capped at ±100%) |
+| 6 | How quickly does each bank file after a quarter ends? | 10-K and 10-Q filings only; days from report date to filing date | `vw_filing_speed` | Median and fastest-to-slowest range per bank, 10-Q and 10-K panels with the deadline marked |
+| 9 | What did each bank earn in the client's fiscal years 2025 and 2026? | Quarterly profit from question 1 (with calculated Q4s); each quarter end looked up in the client's calendar for its fiscal year; four quarters summed; NULL if a quarter is missing | `vw_fiscal_year_profit` | Two bar charts, FY2025 and FY2026 on a shared scale, incomplete years labeled |
 
-`sql/analysis.sql` will hold one query per question against these views, so the answers come from SQL. `analytics.ipynb` will read the same views to draw the charts and explain what they show.
+`sql/analysis.sql` holds the queries for each question against these views, so the answers come from SQL. `analytics.ipynb` reads the same views (never the files) to draw the charts, and writes a short answer under each one using only numbers its own cells show.
 
 **Not planned:** question 4 (revenue), 7 (filing counts by form type) and 8 (interest cost as a share of revenue). Revenue is reported under different tags by different banks and Truist has none, so 4 and 8 would rest on a mapping that can't be completed for every bank. All three could be added later from Silver without re-pulling the data.
 
@@ -379,6 +379,10 @@ The brief has nine questions and requires at least four. This pipeline will answ
 | 2026-12-14 | Tickers and the calendar take the newest pull's whole list | Keeping the newest copy of each ticker would keep a delisted ticker forever |
 | 2026-12-14 | Gold `lkp_form_type.description` can be NULL | Copied from Silver `form_type`, where 78 codes have no description yet; a placeholder would look like a real description |
 | 2026-12-14 | Gold: the period type must suit the measure, and every period must end on a calendar quarter end | Silver has a net income and an EPS value with no start date (they would have become a "balance"); every answer works quarter by quarter |
+| 2026-12-14 | SQL Server: the small whole-number columns (`calendar_quarter`, `times_reported`, ranks, `quarters_included`) are `smallint`, not `tinyint` | SQLAlchemy has no generic tiny integer, and the SQL Server-only type would break the "change only the URL" portability rule |
+| 2026-12-14 | `vw_filing_speed` keeps 10-K and 10-Q only, and `vw_fiscal_year_profit` adds `is_complete_year` | Amendments are filed months later to correct a report. An incomplete fiscal year must be visible as incomplete |
+| 2026-12-15 | Question 2 measures growth from the end of 2015 to the end of 2025 instead of averaging year-over-year growth over 5 years | One fixed 10-year span every bank can be measured on: Citigroup's latest quarter is 2025-Q4, and Truist reports deposits only at year end from 2020 |
+| 2026-12-15 | Chart forms changed for questions 1, 5 and 6 (small multiples, a change grid, median and range) | Ten lines on one chart overlap, EPS changes from a small or negative year run past +1,000%, and a box plot of 11 10-Ks says little |
 | 2026-12-14 | Gold: the tag map's `priority` is not used | Only `interest_expense` (question 8, not answered) has two priorities; each of the five measures has one tag per bank |
 | 2026-12-14 | Gold: a calculated Q4 has `times_reported` = 0, `source_tag` = the full year's tag, `period_start` = 10-01 | It comes from four filings, not one |
 | 2026-12-14 | `fact.value` is `float64` in Silver; `decimal(28,6)` only in SQL Server | Parquet and pandas have no fixed-decimal type that is simple to use; `float64` is accurate to about 15 significant digits, more than any value in the data needs |

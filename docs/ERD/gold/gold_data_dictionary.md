@@ -33,7 +33,7 @@ Every column in the Gold layer ([`gold_erd.md`](gold_erd.md), [`gold_erd.png`](g
 |---|---|---|---|---|---|
 | calendar_date | date | PK | No | The date | Generated |
 | calendar_year | smallint | | No | Calendar year | `calendar_date` |
-| calendar_quarter | tinyint | | No | Calendar quarter 1–4 | `calendar_date` |
+| calendar_quarter | smallint | | No | Calendar quarter 1–4 | `calendar_date` |
 | quarter_label | varchar(7) | | No | Readable quarter | `calendar_year` + `calendar_quarter` |
 | is_quarter_end | boolean | | No | Last day of a calendar quarter | `calendar_date` |
 | fiscal_year | smallint | | Yes | Client fiscal year (July–June, named for the year it ends). NULL on 2019-08-15, 2021-03-13 and 2025-06-02, which are missing from the client's file; none is a quarter end | `calendar_day.fiscal_year` |
@@ -91,7 +91,7 @@ So no analyst has to memorize what `Q`, `FY` and `I` mean in `fact_financial_val
 | source_accession_number | varchar(20) | | Yes | Filing the value came from; NULL when calculated | `fact.accession_number` |
 | source_filed_date | date | | Yes | When that filing was filed | `fact.filed_date` |
 | is_calculated | boolean | | No | True for Q4 = FY − Q1 − Q2 − Q3 | Rule |
-| times_reported | tinyint | | No | Periodic filings that reported this period; 0 for a calculated Q4 | Count of `fact` rows |
+| times_reported | smallint | | No | Periodic filings that reported this period; 0 for a calculated Q4 | Count of `fact` rows |
 | was_restated | boolean | | No | Those filings disagreed on the value | Distinct `fact.value` > 1 |
 
 ---
@@ -128,8 +128,8 @@ So no analyst has to memorize what `Q`, `FY` and `I` mean in `fact_financial_val
 | avg_stockholders_equity | decimal(28,2) | | Yes | (prior year-end + this year-end) ÷ 2 | Formula |
 | roa_pct | decimal(9,4) | | Yes | `net_income / avg_total_assets × 100` (Q3) | Formula |
 | roe_pct | decimal(9,4) | | Yes | `net_income / avg_stockholders_equity × 100` (Q3) | Formula |
-| roa_rank | tinyint | | Yes | Rank among the 10 banks that year, 1 = highest; ties share a rank (Q3) | Formula |
-| roe_rank | tinyint | | Yes | As above for ROE (Q3) | Formula |
+| roa_rank | smallint | | Yes | Rank among the 10 banks that year, 1 = highest; ties share a rank (Q3) | Formula |
+| roe_rank | smallint | | Yes | As above for ROE (Q3) | Formula |
 | eps_diluted | decimal(12,4) | | Yes | Full-year diluted EPS (Q5) | `eps_diluted`, `FY` |
 | eps_change_pct | decimal(9,4) | | Yes | `(this − last) / |last| × 100` (Q5) | Formula |
 
@@ -159,7 +159,7 @@ So no analyst has to memorize what `Q`, `FY` and `I` mean in `fact_financial_val
 | fiscal_year | smallint | PK | No | Client fiscal year (July–June) | `dim_date.fiscal_year` of the quarter end |
 | bank_name | varchar(50) | | No | Copied | `dim_bank.bank_name` |
 | net_income | decimal(28,2) | | Yes | Sum of the four quarters ending in the fiscal year; NULL if fewer than 4 were found (Q9) | Formula |
-| quarters_included | tinyint | | No | Quarters found; 4 for a complete year | `COUNT` |
+| quarters_included | smallint | | No | Quarters found; 4 for a complete year | `COUNT` |
 | includes_calculated_q4 | boolean | | No | One of the quarters is a calculated Q4 | `is_q4_calculated` |
 
 ---
@@ -172,7 +172,7 @@ This section ties the Gold tables to the client's questions and records what the
 
 The brief requires at least 4 questions; Gold answers 6.
 
-| Q | Question | Gold table | View (planned `sql/views.sql`) |
+| Q | Question | Gold table | View (`sql/views.sql`) |
 |---|---|---|---|
 | 1 | What was each bank's profit in every quarter of the last 5 years? | `fact_quarterly_financials` | `vw_quarterly_profit` |
 | 2 | Which banks grew total assets and deposits fastest? | `fact_quarterly_financials` | `vw_asset_deposit_growth` |

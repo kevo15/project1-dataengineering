@@ -12,7 +12,7 @@ Table dim_bank [note: '1 row per bank | 10 rows | Silver company + company_ticke
 Table dim_date [note: '1 row per calendar date (2014-01-01 to 2026-12-31) | generated + Silver calendar_day'] {
   calendar_date date [pk]
   calendar_year smallint [not null]
-  calendar_quarter tinyint [not null]
+  calendar_quarter smallint [not null]
   quarter_label varchar(7) [not null, note: 'e.g. 2023-Q2']
   is_quarter_end boolean [not null]
   fiscal_year smallint [null, note: 'Client fiscal year (July-June) from the business calendar; NULL on the 3 days missing from it']
@@ -52,7 +52,7 @@ Table fact_financial_value [note: '1 row per bank + measure + period | 2,652 row
   source_accession_number varchar(20) [null, note: 'Filing the value came from; NULL when calculated']
   source_filed_date date [null]
   is_calculated boolean [not null, note: 'true for Q4 = FY - Q1 - Q2 - Q3']
-  times_reported tinyint [not null, note: 'How many filings reported this period']
+  times_reported smallint [not null, note: 'How many filings reported this period']
   was_restated boolean [not null, note: 'true if those filings disagreed']
   indexes {
     (cik, measure_name, period_type, period_end) [pk]
@@ -89,8 +89,8 @@ Table fact_annual_metrics [note: 'Q3, Q5 | 1 row per bank + year | 110 rows (201
   avg_stockholders_equity decimal(28,2) [null]
   roa_pct decimal(9,4) [null, note: 'net_income / avg_total_assets * 100']
   roe_pct decimal(9,4) [null, note: 'net_income / avg_stockholders_equity * 100']
-  roa_rank tinyint [null, note: '1 = highest that year']
-  roe_rank tinyint [null]
+  roa_rank smallint [null, note: '1 = highest that year']
+  roe_rank smallint [null]
   eps_diluted decimal(12,4) [null, note: 'Full-year diluted EPS']
   eps_change_pct decimal(9,4) [null, note: '(this - last) / |last| * 100']
   indexes {
@@ -113,7 +113,7 @@ Table agg_fiscal_year_income [note: 'Q9 | 1 row per bank + client fiscal year | 
   fiscal_year smallint [not null, note: 'Client fiscal year, July-June']
   bank_name varchar(50) [not null]
   net_income decimal(28,2) [null, note: 'Sum of the 4 quarters; NULL if fewer than 4 found']
-  quarters_included tinyint [not null]
+  quarters_included smallint [not null]
   includes_calculated_q4 boolean [not null]
   indexes {
     (cik, fiscal_year) [pk]
