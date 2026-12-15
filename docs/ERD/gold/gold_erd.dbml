@@ -27,7 +27,7 @@ Table dim_measure [note: '1 row per business measure | 5 rows | reference/measur
 
 Table lkp_form_type [note: '1 row per SEC form code | Silver form_type'] {
   form varchar(20) [pk, note: '10-K, 10-Q, 8-K, 424B2, ...']
-  description varchar(200) [not null]
+  description varchar(200) [null, note: 'NULL for codes not yet in reference/form_types.csv']
   is_periodic_report boolean [not null, note: 'true for 10-K, 10-Q, 10-K/A, 10-Q/A']
 }
 
@@ -41,7 +41,7 @@ Table lkp_period_type [note: '1 row per period type | 3 rows | project rule'] {
 // Clean values (long): every financial answer table is built from it
 // ---------------------------------------------------------------
 
-Table fact_financial_value [note: '1 row per bank + measure + period | ~2,300 rows | Silver fact after the Gold rules'] {
+Table fact_financial_value [note: '1 row per bank + measure + period | 2,652 rows | Silver fact after the Gold rules'] {
   cik varchar(10) [not null, ref: > dim_bank.cik]
   measure_name varchar(30) [not null, ref: > dim_measure.measure_name]
   period_type varchar(2) [not null, ref: > lkp_period_type.period_type, note: 'Q = 3-month quarter, FY = full year, I = balance on a date']
@@ -63,7 +63,7 @@ Table fact_financial_value [note: '1 row per bank + measure + period | ~2,300 ro
 // Answer tables (wide, one row per bank + period)
 // ---------------------------------------------------------------
 
-Table fact_quarterly_financials [note: 'Q1, Q2, feeds Q9 | 1 row per bank + quarter | ~470 rows (2015-Q1 to 2026-Q3)'] {
+Table fact_quarterly_financials [note: 'Q1, Q2, feeds Q9 | 1 row per bank + quarter | 467 rows (2015-Q1 to 2026-Q3)'] {
   cik varchar(10) [not null, ref: > dim_bank.cik]
   quarter_end date [not null, ref: > dim_date.calendar_date]
   bank_name varchar(50) [not null, note: 'Copied from dim_bank (no join needed)']
@@ -80,7 +80,7 @@ Table fact_quarterly_financials [note: 'Q1, Q2, feeds Q9 | 1 row per bank + quar
   }
 }
 
-Table fact_annual_metrics [note: 'Q3, Q5 | 1 row per bank + year | ~110 rows (2015 to 2025)'] {
+Table fact_annual_metrics [note: 'Q3, Q5 | 1 row per bank + year | 110 rows (2015 to 2025)'] {
   cik varchar(10) [not null, ref: > dim_bank.cik]
   calendar_year smallint [not null, note: 'All 10 banks end their fiscal year on 12-31']
   bank_name varchar(50) [not null]
@@ -98,7 +98,7 @@ Table fact_annual_metrics [note: 'Q3, Q5 | 1 row per bank + year | ~110 rows (20
   }
 }
 
-Table fact_filing [note: 'Q6 | 1 row per periodic filing (10-K, 10-Q, amendments) since 2015 | ~470 once older filings are ingested (108 in today's Bronze data)'] {
+Table fact_filing [note: 'Q6 | 1 row per periodic filing (10-K, 10-Q, amendments) since 2015 | 474 rows'] {
   accession_number varchar(20) [pk]
   cik varchar(10) [not null, ref: > dim_bank.cik]
   form varchar(20) [not null, ref: > lkp_form_type.form]

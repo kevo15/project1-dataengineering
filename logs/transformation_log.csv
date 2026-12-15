@@ -391,3 +391,145 @@ timestamp,run_id,stage,step,input,output,action,rows_in,rows_out,status,performe
 2026-12-14T15:59:16,2026-12-14T155904,silver,form_type,table in memory,data\silver\form_type.parquet,"Wrote 135 rows x 5 columns (0.0 MB); read back: rows, columns and types match",135,135,ok,Kevin Marks
 2026-12-14T15:59:16,2026-12-14T155904,silver,calendar_day,table in memory,data\silver\calendar_day.parquet,"Wrote 10,224 rows x 10 columns (0.1 MB); read back: rows, columns and types match",10224,10224,ok,Kevin Marks
 2026-12-14T15:59:16,2026-12-14T155904,silver,run,,,"Run finished: ok (0 errors, 7 warnings)",,,ok,Kevin Marks
+2026-12-14T16:11:14,2026-12-14T161114,gold,run,data\silver,,Run started,,,ok,Kevin Marks
+2026-12-14T16:11:19,2026-12-14T161114,gold,read silver,data\silver\company.parquet,,Read company: 10 rows,,10,ok,Kevin Marks
+2026-12-14T16:11:19,2026-12-14T161114,gold,read silver,data\silver\company_ticker.parquet,,Read company_ticker: 70 rows,,70,ok,Kevin Marks
+2026-12-14T16:11:20,2026-12-14T161114,gold,read silver,data\silver\filing.parquet,,"Read filing: 568,878 rows",,568878,ok,Kevin Marks
+2026-12-14T16:11:20,2026-12-14T161114,gold,read silver,data\silver\fact.parquet,,"Read fact: 483,737 rows",,483737,ok,Kevin Marks
+2026-12-14T16:11:20,2026-12-14T161114,gold,read silver,data\silver\form_type.parquet,,Read form_type: 135 rows,,135,ok,Kevin Marks
+2026-12-14T16:11:20,2026-12-14T161114,gold,read silver,data\silver\calendar_day.parquet,,"Read calendar_day: 10,224 rows",,10224,ok,Kevin Marks
+2026-12-14T16:11:23,2026-12-14T161114,gold,dim_bank,data\silver\company.parquet,,Built dim_bank: 10 banks (short names and tickers from the settings),10,10,ok,Kevin Marks
+2026-12-14T16:29:29,2026-12-14T161114,gold,dim_date,data\silver\calendar_day.parquet,,"3 days have no fiscal year (missing from the client's calendar; none is a quarter end): 2019-08-15, 2021-03-13, 2025-06-02",,3,warning,Kevin Marks
+2026-12-14T16:29:29,2026-12-14T161114,gold,dim_date,data\silver\calendar_day.parquet,,"Built dim_date: 4,748 days from 2014-01-01 to 2026-12-31 (52 quarter ends, all with a fiscal year)",10224,4748,ok,Kevin Marks
+2026-12-14T16:54:51,2026-12-14T161114,gold,read reference,reference\measure_tag_map.csv,,Read the tag map: 21 rows,,21,ok,Kevin Marks
+2026-12-14T16:55:02,2026-12-14T161114,gold,read reference,reference\measure_tag_map.csv,,Read the tag map: 21 rows,,21,ok,Kevin Marks
+2026-12-14T16:55:02,2026-12-14T161114,gold,dim_measure,reference\measure_tag_map.csv,,"Built dim_measure: 5 measures (labels from the settings, units from the tag map)",21,5,ok,Kevin Marks
+2026-12-14T16:55:50,2026-12-14T161114,gold,lkp_form_type,data\silver\form_type.parquet,,"Built lkp_form_type: 135 form codes (78 with no description yet); periodic reports: 10-K, 10-K/A, 10-Q, 10-Q/A",135,135,ok,Kevin Marks
+2026-12-14T16:56:17,2026-12-14T161114,gold,lkp_period_type,settings,,Built lkp_period_type: 3 period types (from the settings),,3,ok,Kevin Marks
+2026-12-14T17:23:58,2026-12-14T161114,gold,fact_financial_value,reference\measure_tag_map.csv,,Chose 50 bank + measure + tag combinations from the tag map (a bank's own rows win over the all-bank rows),8,50,ok,Kevin Marks
+2026-12-14T17:25:03,2026-12-14T161114,gold,fact_financial_value,data\silver\fact.parquet,,"Took the mapped tags' numbers from Silver fact: 10,292 of 483,737 rows",483737,10292,ok,Kevin Marks
+2026-12-14T17:29:13,2026-12-14T161114,gold,fact_financial_value,,,"Dropped 302 rows. Not from a periodic report (10-K, 10-K/A, 10-Q, 10-Q/A): 8-Ks and proxy statements repeat numbers",10292,9990,ok,Kevin Marks
+2026-12-14T17:29:13,2026-12-14T161114,gold,fact_financial_value,,,"Dropped 3,047 rows. Period ends outside 2014-01-01 to 2026-12-31",9990,6943,ok,Kevin Marks
+2026-12-14T17:29:22,2026-12-14T161114,gold,fact_financial_value,,,"Dropped 992 rows. Period is not 3 months, a full year or a balance (mostly 6- and 9-month year-to-date totals)",6943,5951,ok,Kevin Marks
+2026-12-14T17:29:22,2026-12-14T161114,gold,fact_financial_value,,,"Dropped 0 rows. Period type doesn't suit the measure (a balance over a period, or a profit with no start date)",5951,5951,ok,Kevin Marks
+2026-12-14T17:29:22,2026-12-14T161114,gold,fact_financial_value,,,"Dropped 0 rows. Period doesn't end on a calendar quarter end (03-31, 06-30, 09-30, 12-31)",5951,5951,ok,Kevin Marks
+2026-12-14T17:29:30,2026-12-14T161114,gold,fact_financial_value,,,"Dropped 0 rows. Impossible value (balance <= 0, EPS outside the range, or a dollar amount of 10 trillion or more)",5951,5951,ok,Kevin Marks
+2026-12-14T18:05:53,2026-12-14T161114,gold,fact_financial_value,,,"Kept one value per bank, measure, period type and period end (the most recently filed): 2,550 periods from 5,951 reports; 147 periods were restated",5951,2550,ok,Kevin Marks
+2026-12-14T18:06:26,2026-12-14T161114,gold,fact_financial_value,,,"Kept one value per bank, measure, period type and period end (the most recently filed): 2,550 periods from 5,951 reports; 147 periods were restated",5951,2550,ok,Kevin Marks
+2026-12-14T18:09:41,2026-12-14T161114,gold,fact_financial_value,,,Calculated 102 Q4 values (full year - Q1 - Q2 - Q3); 18 Q4s were reported directly; 0 couldn't be calculated,120,102,ok,Kevin Marks
+2026-12-14T18:11:04,2026-12-14T161114,gold,fact_financial_value,data\silver\fact.parquet,,"Built fact_financial_value: 2,652 rows (2,550 reported + 102 calculated Q4)",483737,2652,ok,Kevin Marks
+2026-12-14T19:35:01,2026-12-14T161114,gold,fact_quarterly_financials,,,Dropped 40 quarters before 2015-01-01 (kept until now only for 2015's growth),507,467,ok,Kevin Marks
+2026-12-14T19:35:01,2026-12-14T161114,gold,fact_quarterly_financials,fact_financial_value,,Built fact_quarterly_financials: 467 bank-quarters from 2015-01-01,2007,467,ok,Kevin Marks
+2026-12-14T19:45:40,2026-12-14T161114,gold,fact_annual_metrics,,,Dropped 10 bank-years before 2015 (kept until now only for 2015's averages and EPS change),120,110,ok,Kevin Marks
+2026-12-14T19:45:40,2026-12-14T161114,gold,fact_annual_metrics,fact_financial_value,,Built fact_annual_metrics: 110 bank-years (2015-2025),480,110,ok,Kevin Marks
+2026-12-14T20:33:29,2026-12-14T161114,gold,fact_filing,data\silver\filing.parquet,,"Dropped 567,545 filings that aren't periodic reports (10-K, 10-K/A, 10-Q, 10-Q/A)",568878,1333,ok,Kevin Marks
+2026-12-14T20:33:29,2026-12-14T161114,gold,fact_filing,,,Dropped 859 periodic filings for periods before 2015-01-01,1333,474,ok,Kevin Marks
+2026-12-14T20:33:29,2026-12-14T161114,gold,fact_filing,data\silver\filing.parquet,,Built fact_filing: 474 periodic filings for periods from 2015-01-01,568878,474,ok,Kevin Marks
+2026-12-14T21:00:40,2026-12-14T161114,gold,agg_fiscal_year_income,,,"FY2026 for Citigroup: only 2 of 4 quarters, so its total is NULL",,,warning,Kevin Marks
+2026-12-14T21:00:40,2026-12-14T161114,gold,agg_fiscal_year_income,"fact_quarterly_financials, dim_date",,"Built agg_fiscal_year_income: 20 bank-years (FY2025, FY2026); 1 incomplete",78,20,ok,Kevin Marks
+2026-12-14T21:10:36,2026-12-14T161114,gold,quality,gold tables in memory,,"fact_quarterly_financials: NULL values (known gaps): total_deposits 21, deposits_growth_yoy_pct 21",,,warning,Kevin Marks
+2026-12-14T21:10:36,2026-12-14T161114,gold,quality,gold tables in memory,,agg_fiscal_year_income: NULL values (known gaps): net_income 1,,,warning,Kevin Marks
+2026-12-14T21:10:36,2026-12-14T161114,gold,quality,gold tables in memory,,"All hard checks passed, 2 warning(s)",,,ok,Kevin Marks
+2026-12-14T21:22:41,2026-12-14T161114,gold,dim_bank,table in memory,data\gold\dim_bank.parquet,"Wrote 10 rows x 5 columns (0.00 MB); read back: rows, columns and types match",10,10,ok,Kevin Marks
+2026-12-14T21:22:41,2026-12-14T161114,gold,dim_date,table in memory,data\gold\dim_date.parquet,"Wrote 4,748 rows x 7 columns (0.03 MB); read back: rows, columns and types match",4748,4748,ok,Kevin Marks
+2026-12-14T21:22:41,2026-12-14T161114,gold,dim_measure,table in memory,data\gold\dim_measure.parquet,"Wrote 5 rows x 5 columns (0.00 MB); read back: rows, columns and types match",5,5,ok,Kevin Marks
+2026-12-14T21:22:41,2026-12-14T161114,gold,lkp_form_type,table in memory,data\gold\lkp_form_type.parquet,"Wrote 135 rows x 4 columns (0.01 MB); read back: rows, columns and types match",135,135,ok,Kevin Marks
+2026-12-14T21:22:41,2026-12-14T161114,gold,lkp_period_type,table in memory,data\gold\lkp_period_type.parquet,"Wrote 3 rows x 4 columns (0.00 MB); read back: rows, columns and types match",3,3,ok,Kevin Marks
+2026-12-14T21:22:41,2026-12-14T161114,gold,fact_financial_value,data\gold\fact_financial_value.parquet,,"data\gold\fact_financial_value.parquet doesn't match the table: rows True, columns True, types False",,,error,Kevin Marks
+2026-12-14T21:22:41,2026-12-14T161114,gold,run,,,"Run finished: failed (1 errors, 4 warnings)",,,error,Kevin Marks
+2026-12-14T21:24:16,2026-12-14T212416,gold,run,data\silver,,Run started,,,ok,Kevin Marks
+2026-12-14T21:24:16,2026-12-14T212416,gold,read silver,data\silver\company.parquet,,Read company: 10 rows,,10,ok,Kevin Marks
+2026-12-14T21:24:16,2026-12-14T212416,gold,read silver,data\silver\company_ticker.parquet,,Read company_ticker: 70 rows,,70,ok,Kevin Marks
+2026-12-14T21:24:16,2026-12-14T212416,gold,read silver,data\silver\filing.parquet,,"Read filing: 568,878 rows",,568878,ok,Kevin Marks
+2026-12-14T21:24:16,2026-12-14T212416,gold,read silver,data\silver\fact.parquet,,"Read fact: 483,737 rows",,483737,ok,Kevin Marks
+2026-12-14T21:24:16,2026-12-14T212416,gold,read silver,data\silver\form_type.parquet,,Read form_type: 135 rows,,135,ok,Kevin Marks
+2026-12-14T21:24:16,2026-12-14T212416,gold,read silver,data\silver\calendar_day.parquet,,"Read calendar_day: 10,224 rows",,10224,ok,Kevin Marks
+2026-12-14T21:24:16,2026-12-14T212416,gold,dim_bank,data\silver\company.parquet,,Built dim_bank: 10 banks (short names and tickers from the settings),10,10,ok,Kevin Marks
+2026-12-14T21:24:16,2026-12-14T212416,gold,dim_date,data\silver\calendar_day.parquet,,"3 days have no fiscal year (missing from the client's calendar; none is a quarter end): 2019-08-15, 2021-03-13, 2025-06-02",,3,warning,Kevin Marks
+2026-12-14T21:24:16,2026-12-14T212416,gold,dim_date,data\silver\calendar_day.parquet,,"Built dim_date: 4,748 days from 2014-01-01 to 2026-12-31 (52 quarter ends, all with a fiscal year)",10224,4748,ok,Kevin Marks
+2026-12-14T21:24:16,2026-12-14T212416,gold,read reference,reference\measure_tag_map.csv,,Read the tag map: 21 rows,,21,ok,Kevin Marks
+2026-12-14T21:24:16,2026-12-14T212416,gold,dim_measure,reference\measure_tag_map.csv,,"Built dim_measure: 5 measures (labels from the settings, units from the tag map)",21,5,ok,Kevin Marks
+2026-12-14T21:24:17,2026-12-14T212416,gold,lkp_form_type,data\silver\form_type.parquet,,"Built lkp_form_type: 135 form codes (78 with no description yet); periodic reports: 10-K, 10-K/A, 10-Q, 10-Q/A",135,135,ok,Kevin Marks
+2026-12-14T21:24:17,2026-12-14T212416,gold,lkp_period_type,settings,,Built lkp_period_type: 3 period types (from the settings),,3,ok,Kevin Marks
+2026-12-14T21:24:17,2026-12-14T212416,gold,fact_financial_value,reference\measure_tag_map.csv,,Chose 50 bank + measure + tag combinations from the tag map (a bank's own rows win over the all-bank rows),8,50,ok,Kevin Marks
+2026-12-14T21:24:17,2026-12-14T212416,gold,fact_financial_value,data\silver\fact.parquet,,"Took the mapped tags' numbers from Silver fact: 10,292 of 483,737 rows",483737,10292,ok,Kevin Marks
+2026-12-14T21:24:17,2026-12-14T212416,gold,fact_financial_value,,,"Dropped 302 rows. Not from a periodic report (10-K, 10-K/A, 10-Q, 10-Q/A): 8-Ks and proxy statements repeat numbers",10292,9990,ok,Kevin Marks
+2026-12-14T21:24:17,2026-12-14T212416,gold,fact_financial_value,,,"Dropped 3,047 rows. Period ends outside 2014-01-01 to 2026-12-31",9990,6943,ok,Kevin Marks
+2026-12-14T21:24:17,2026-12-14T212416,gold,fact_financial_value,,,"Dropped 992 rows. Period is not 3 months, a full year or a balance (mostly 6- and 9-month year-to-date totals)",6943,5951,ok,Kevin Marks
+2026-12-14T21:24:17,2026-12-14T212416,gold,fact_financial_value,,,"Dropped 0 rows. Period type doesn't suit the measure (a balance over a period, or a profit with no start date)",5951,5951,ok,Kevin Marks
+2026-12-14T21:24:17,2026-12-14T212416,gold,fact_financial_value,,,"Dropped 0 rows. Period doesn't end on a calendar quarter end (03-31, 06-30, 09-30, 12-31)",5951,5951,ok,Kevin Marks
+2026-12-14T21:24:17,2026-12-14T212416,gold,fact_financial_value,,,"Dropped 0 rows. Impossible value (balance <= 0, EPS outside the range, or a dollar amount of 10 trillion or more)",5951,5951,ok,Kevin Marks
+2026-12-14T21:24:17,2026-12-14T212416,gold,fact_financial_value,,,"Kept one value per bank, measure, period type and period end (the most recently filed): 2,550 periods from 5,951 reports; 147 periods were restated",5951,2550,ok,Kevin Marks
+2026-12-14T21:24:17,2026-12-14T212416,gold,fact_financial_value,,,Calculated 102 Q4 values (full year - Q1 - Q2 - Q3); 18 Q4s were reported directly; 0 couldn't be calculated,120,102,ok,Kevin Marks
+2026-12-14T21:24:17,2026-12-14T212416,gold,fact_financial_value,data\silver\fact.parquet,,"Built fact_financial_value: 2,652 rows (2,550 reported + 102 calculated Q4)",483737,2652,ok,Kevin Marks
+2026-12-14T21:24:17,2026-12-14T212416,gold,fact_quarterly_financials,,,Dropped 40 quarters before 2015-01-01 (kept until now only for 2015's growth),507,467,ok,Kevin Marks
+2026-12-14T21:24:17,2026-12-14T212416,gold,fact_quarterly_financials,fact_financial_value,,Built fact_quarterly_financials: 467 bank-quarters from 2015-01-01,2007,467,ok,Kevin Marks
+2026-12-14T21:24:17,2026-12-14T212416,gold,fact_annual_metrics,,,Dropped 10 bank-years before 2015 (kept until now only for 2015's averages and EPS change),120,110,ok,Kevin Marks
+2026-12-14T21:24:17,2026-12-14T212416,gold,fact_annual_metrics,fact_financial_value,,Built fact_annual_metrics: 110 bank-years (2015-2025),480,110,ok,Kevin Marks
+2026-12-14T21:24:17,2026-12-14T212416,gold,fact_filing,data\silver\filing.parquet,,"Dropped 567,545 filings that aren't periodic reports (10-K, 10-K/A, 10-Q, 10-Q/A)",568878,1333,ok,Kevin Marks
+2026-12-14T21:24:17,2026-12-14T212416,gold,fact_filing,,,Dropped 859 periodic filings for periods before 2015-01-01,1333,474,ok,Kevin Marks
+2026-12-14T21:24:17,2026-12-14T212416,gold,fact_filing,data\silver\filing.parquet,,Built fact_filing: 474 periodic filings for periods from 2015-01-01,568878,474,ok,Kevin Marks
+2026-12-14T21:24:17,2026-12-14T212416,gold,agg_fiscal_year_income,,,"FY2026 for Citigroup: only 2 of 4 quarters, so its total is NULL",,,warning,Kevin Marks
+2026-12-14T21:24:17,2026-12-14T212416,gold,agg_fiscal_year_income,"fact_quarterly_financials, dim_date",,"Built agg_fiscal_year_income: 20 bank-years (FY2025, FY2026); 1 incomplete",78,20,ok,Kevin Marks
+2026-12-14T21:24:17,2026-12-14T212416,gold,quality,gold tables in memory,,"fact_quarterly_financials: NULL values (known gaps): total_deposits 21, deposits_growth_yoy_pct 21",,,warning,Kevin Marks
+2026-12-14T21:24:17,2026-12-14T212416,gold,quality,gold tables in memory,,agg_fiscal_year_income: NULL values (known gaps): net_income 1,,,warning,Kevin Marks
+2026-12-14T21:24:17,2026-12-14T212416,gold,quality,gold tables in memory,,"All hard checks passed, 2 warning(s)",,,ok,Kevin Marks
+2026-12-14T21:24:17,2026-12-14T212416,gold,dim_bank,table in memory,data\gold\dim_bank.parquet,"Wrote 10 rows x 5 columns (0.00 MB); read back: rows, columns and types match",10,10,ok,Kevin Marks
+2026-12-14T21:24:17,2026-12-14T212416,gold,dim_date,table in memory,data\gold\dim_date.parquet,"Wrote 4,748 rows x 7 columns (0.03 MB); read back: rows, columns and types match",4748,4748,ok,Kevin Marks
+2026-12-14T21:24:17,2026-12-14T212416,gold,dim_measure,table in memory,data\gold\dim_measure.parquet,"Wrote 5 rows x 5 columns (0.00 MB); read back: rows, columns and types match",5,5,ok,Kevin Marks
+2026-12-14T21:24:17,2026-12-14T212416,gold,lkp_form_type,table in memory,data\gold\lkp_form_type.parquet,"Wrote 135 rows x 4 columns (0.01 MB); read back: rows, columns and types match",135,135,ok,Kevin Marks
+2026-12-14T21:24:17,2026-12-14T212416,gold,lkp_period_type,table in memory,data\gold\lkp_period_type.parquet,"Wrote 3 rows x 4 columns (0.00 MB); read back: rows, columns and types match",3,3,ok,Kevin Marks
+2026-12-14T21:24:17,2026-12-14T212416,gold,fact_financial_value,table in memory,data\gold\fact_financial_value.parquet,"Wrote 2,652 rows x 13 columns (0.04 MB); read back: rows, columns and types match",2652,2652,ok,Kevin Marks
+2026-12-14T21:24:17,2026-12-14T212416,gold,fact_quarterly_financials,table in memory,data\gold\fact_quarterly_financials.parquet,"Wrote 467 rows x 12 columns (0.03 MB); read back: rows, columns and types match",467,467,ok,Kevin Marks
+2026-12-14T21:24:17,2026-12-14T212416,gold,fact_annual_metrics,table in memory,data\gold\fact_annual_metrics.parquet,"Wrote 110 rows x 13 columns (0.02 MB); read back: rows, columns and types match",110,110,ok,Kevin Marks
+2026-12-14T21:24:17,2026-12-14T212416,gold,fact_filing,table in memory,data\gold\fact_filing.parquet,"Wrote 474 rows x 8 columns (0.01 MB); read back: rows, columns and types match",474,474,ok,Kevin Marks
+2026-12-14T21:24:17,2026-12-14T212416,gold,agg_fiscal_year_income,table in memory,data\gold\agg_fiscal_year_income.parquet,"Wrote 20 rows x 7 columns (0.01 MB); read back: rows, columns and types match",20,20,ok,Kevin Marks
+2026-12-14T21:24:17,2026-12-14T212416,gold,run,,,"Run finished: ok (0 errors, 4 warnings)",,,ok,Kevin Marks
+2026-12-14T21:24:40,2026-12-14T212440,gold,run,data\silver,,Run started,,,ok,Kevin Marks
+2026-12-14T21:24:40,2026-12-14T212440,gold,read silver,data\silver\company.parquet,,Read company: 10 rows,,10,ok,Kevin Marks
+2026-12-14T21:24:40,2026-12-14T212440,gold,read silver,data\silver\company_ticker.parquet,,Read company_ticker: 70 rows,,70,ok,Kevin Marks
+2026-12-14T21:24:40,2026-12-14T212440,gold,read silver,data\silver\filing.parquet,,"Read filing: 568,878 rows",,568878,ok,Kevin Marks
+2026-12-14T21:24:40,2026-12-14T212440,gold,read silver,data\silver\fact.parquet,,"Read fact: 483,737 rows",,483737,ok,Kevin Marks
+2026-12-14T21:24:40,2026-12-14T212440,gold,read silver,data\silver\form_type.parquet,,Read form_type: 135 rows,,135,ok,Kevin Marks
+2026-12-14T21:24:40,2026-12-14T212440,gold,read silver,data\silver\calendar_day.parquet,,"Read calendar_day: 10,224 rows",,10224,ok,Kevin Marks
+2026-12-14T21:24:40,2026-12-14T212440,gold,dim_bank,data\silver\company.parquet,,Built dim_bank: 10 banks (short names and tickers from the settings),10,10,ok,Kevin Marks
+2026-12-14T21:24:40,2026-12-14T212440,gold,dim_date,data\silver\calendar_day.parquet,,"3 days have no fiscal year (missing from the client's calendar; none is a quarter end): 2019-08-15, 2021-03-13, 2025-06-02",,3,warning,Kevin Marks
+2026-12-14T21:24:40,2026-12-14T212440,gold,dim_date,data\silver\calendar_day.parquet,,"Built dim_date: 4,748 days from 2014-01-01 to 2026-12-31 (52 quarter ends, all with a fiscal year)",10224,4748,ok,Kevin Marks
+2026-12-14T21:24:40,2026-12-14T212440,gold,read reference,reference\measure_tag_map.csv,,Read the tag map: 21 rows,,21,ok,Kevin Marks
+2026-12-14T21:24:40,2026-12-14T212440,gold,dim_measure,reference\measure_tag_map.csv,,"Built dim_measure: 5 measures (labels from the settings, units from the tag map)",21,5,ok,Kevin Marks
+2026-12-14T21:24:40,2026-12-14T212440,gold,lkp_form_type,data\silver\form_type.parquet,,"Built lkp_form_type: 135 form codes (78 with no description yet); periodic reports: 10-K, 10-K/A, 10-Q, 10-Q/A",135,135,ok,Kevin Marks
+2026-12-14T21:24:40,2026-12-14T212440,gold,lkp_period_type,settings,,Built lkp_period_type: 3 period types (from the settings),,3,ok,Kevin Marks
+2026-12-14T21:24:40,2026-12-14T212440,gold,fact_financial_value,reference\measure_tag_map.csv,,Chose 50 bank + measure + tag combinations from the tag map (a bank's own rows win over the all-bank rows),8,50,ok,Kevin Marks
+2026-12-14T21:24:40,2026-12-14T212440,gold,fact_financial_value,data\silver\fact.parquet,,"Took the mapped tags' numbers from Silver fact: 10,292 of 483,737 rows",483737,10292,ok,Kevin Marks
+2026-12-14T21:24:40,2026-12-14T212440,gold,fact_financial_value,,,"Dropped 302 rows. Not from a periodic report (10-K, 10-K/A, 10-Q, 10-Q/A): 8-Ks and proxy statements repeat numbers",10292,9990,ok,Kevin Marks
+2026-12-14T21:24:40,2026-12-14T212440,gold,fact_financial_value,,,"Dropped 3,047 rows. Period ends outside 2014-01-01 to 2026-12-31",9990,6943,ok,Kevin Marks
+2026-12-14T21:24:40,2026-12-14T212440,gold,fact_financial_value,,,"Dropped 992 rows. Period is not 3 months, a full year or a balance (mostly 6- and 9-month year-to-date totals)",6943,5951,ok,Kevin Marks
+2026-12-14T21:24:40,2026-12-14T212440,gold,fact_financial_value,,,"Dropped 0 rows. Period type doesn't suit the measure (a balance over a period, or a profit with no start date)",5951,5951,ok,Kevin Marks
+2026-12-14T21:24:40,2026-12-14T212440,gold,fact_financial_value,,,"Dropped 0 rows. Period doesn't end on a calendar quarter end (03-31, 06-30, 09-30, 12-31)",5951,5951,ok,Kevin Marks
+2026-12-14T21:24:40,2026-12-14T212440,gold,fact_financial_value,,,"Dropped 0 rows. Impossible value (balance <= 0, EPS outside the range, or a dollar amount of 10 trillion or more)",5951,5951,ok,Kevin Marks
+2026-12-14T21:24:40,2026-12-14T212440,gold,fact_financial_value,,,"Kept one value per bank, measure, period type and period end (the most recently filed): 2,550 periods from 5,951 reports; 147 periods were restated",5951,2550,ok,Kevin Marks
+2026-12-14T21:24:41,2026-12-14T212440,gold,fact_financial_value,,,Calculated 102 Q4 values (full year - Q1 - Q2 - Q3); 18 Q4s were reported directly; 0 couldn't be calculated,120,102,ok,Kevin Marks
+2026-12-14T21:24:41,2026-12-14T212440,gold,fact_financial_value,data\silver\fact.parquet,,"Built fact_financial_value: 2,652 rows (2,550 reported + 102 calculated Q4)",483737,2652,ok,Kevin Marks
+2026-12-14T21:24:41,2026-12-14T212440,gold,fact_quarterly_financials,,,Dropped 40 quarters before 2015-01-01 (kept until now only for 2015's growth),507,467,ok,Kevin Marks
+2026-12-14T21:24:41,2026-12-14T212440,gold,fact_quarterly_financials,fact_financial_value,,Built fact_quarterly_financials: 467 bank-quarters from 2015-01-01,2007,467,ok,Kevin Marks
+2026-12-14T21:24:41,2026-12-14T212440,gold,fact_annual_metrics,,,Dropped 10 bank-years before 2015 (kept until now only for 2015's averages and EPS change),120,110,ok,Kevin Marks
+2026-12-14T21:24:41,2026-12-14T212440,gold,fact_annual_metrics,fact_financial_value,,Built fact_annual_metrics: 110 bank-years (2015-2025),480,110,ok,Kevin Marks
+2026-12-14T21:24:41,2026-12-14T212440,gold,fact_filing,data\silver\filing.parquet,,"Dropped 567,545 filings that aren't periodic reports (10-K, 10-K/A, 10-Q, 10-Q/A)",568878,1333,ok,Kevin Marks
+2026-12-14T21:24:41,2026-12-14T212440,gold,fact_filing,,,Dropped 859 periodic filings for periods before 2015-01-01,1333,474,ok,Kevin Marks
+2026-12-14T21:24:41,2026-12-14T212440,gold,fact_filing,data\silver\filing.parquet,,Built fact_filing: 474 periodic filings for periods from 2015-01-01,568878,474,ok,Kevin Marks
+2026-12-14T21:24:41,2026-12-14T212440,gold,agg_fiscal_year_income,,,"FY2026 for Citigroup: only 2 of 4 quarters, so its total is NULL",,,warning,Kevin Marks
+2026-12-14T21:24:41,2026-12-14T212440,gold,agg_fiscal_year_income,"fact_quarterly_financials, dim_date",,"Built agg_fiscal_year_income: 20 bank-years (FY2025, FY2026); 1 incomplete",78,20,ok,Kevin Marks
+2026-12-14T21:24:41,2026-12-14T212440,gold,quality,gold tables in memory,,"fact_quarterly_financials: NULL values (known gaps): total_deposits 21, deposits_growth_yoy_pct 21",,,warning,Kevin Marks
+2026-12-14T21:24:41,2026-12-14T212440,gold,quality,gold tables in memory,,agg_fiscal_year_income: NULL values (known gaps): net_income 1,,,warning,Kevin Marks
+2026-12-14T21:24:41,2026-12-14T212440,gold,quality,gold tables in memory,,"All hard checks passed, 2 warning(s)",,,ok,Kevin Marks
+2026-12-14T21:24:41,2026-12-14T212440,gold,dim_bank,table in memory,data\gold\dim_bank.parquet,"Wrote 10 rows x 5 columns (0.00 MB); read back: rows, columns and types match",10,10,ok,Kevin Marks
+2026-12-14T21:24:41,2026-12-14T212440,gold,dim_date,table in memory,data\gold\dim_date.parquet,"Wrote 4,748 rows x 7 columns (0.03 MB); read back: rows, columns and types match",4748,4748,ok,Kevin Marks
+2026-12-14T21:24:41,2026-12-14T212440,gold,dim_measure,table in memory,data\gold\dim_measure.parquet,"Wrote 5 rows x 5 columns (0.00 MB); read back: rows, columns and types match",5,5,ok,Kevin Marks
+2026-12-14T21:24:41,2026-12-14T212440,gold,lkp_form_type,table in memory,data\gold\lkp_form_type.parquet,"Wrote 135 rows x 4 columns (0.01 MB); read back: rows, columns and types match",135,135,ok,Kevin Marks
+2026-12-14T21:24:41,2026-12-14T212440,gold,lkp_period_type,table in memory,data\gold\lkp_period_type.parquet,"Wrote 3 rows x 4 columns (0.00 MB); read back: rows, columns and types match",3,3,ok,Kevin Marks
+2026-12-14T21:24:41,2026-12-14T212440,gold,fact_financial_value,table in memory,data\gold\fact_financial_value.parquet,"Wrote 2,652 rows x 13 columns (0.04 MB); read back: rows, columns and types match",2652,2652,ok,Kevin Marks
+2026-12-14T21:24:41,2026-12-14T212440,gold,fact_quarterly_financials,table in memory,data\gold\fact_quarterly_financials.parquet,"Wrote 467 rows x 12 columns (0.03 MB); read back: rows, columns and types match",467,467,ok,Kevin Marks
+2026-12-14T21:24:41,2026-12-14T212440,gold,fact_annual_metrics,table in memory,data\gold\fact_annual_metrics.parquet,"Wrote 110 rows x 13 columns (0.02 MB); read back: rows, columns and types match",110,110,ok,Kevin Marks
+2026-12-14T21:24:41,2026-12-14T212440,gold,fact_filing,table in memory,data\gold\fact_filing.parquet,"Wrote 474 rows x 8 columns (0.01 MB); read back: rows, columns and types match",474,474,ok,Kevin Marks
+2026-12-14T21:24:41,2026-12-14T212440,gold,agg_fiscal_year_income,table in memory,data\gold\agg_fiscal_year_income.parquet,"Wrote 20 rows x 7 columns (0.01 MB); read back: rows, columns and types match",20,20,ok,Kevin Marks
+2026-12-14T21:24:41,2026-12-14T212440,gold,run,,,"Run finished: ok (0 errors, 4 warnings)",,,ok,Kevin Marks

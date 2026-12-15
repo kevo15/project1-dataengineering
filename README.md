@@ -21,8 +21,8 @@ A data pipeline that pulls financial data for the ten largest U.S. banks from th
 
 | Deliverable | Where | Status |
 |---|---|---|
-| Solution Design Document (with architecture diagram and Silver and Gold ERDs) | [`docs/SDD.md`](docs/SDD.md) | Version 1 written; updated for the built Silver layer (see its "Changes since approval") |
-| ETL notebooks | `ingestion.ipynb`, `bronzeToSilver.ipynb`, `silverToGold.ipynb`, `goldToSQL.ipynb` | `ingestion.ipynb` and `bronzeToSilver.ipynb` working; the rest to build |
+| Solution Design Document (with architecture diagram and Silver and Gold ERDs) | [`docs/SDD.md`](docs/SDD.md) | Version 1 written; updated for the built Silver and Gold layers (see its "Changes since approval") |
+| ETL notebooks | `ingestion.ipynb`, `bronzeToSilver.ipynb`, `silverToGold.ipynb`, `goldToSQL.ipynb` | `ingestion.ipynb`, `bronzeToSilver.ipynb` and `silverToGold.ipynb` working; `goldToSQL.ipynb` to build |
 | SQL scripts | `sql/views.sql` (views), `sql/analysis.sql` (answers) | To write |
 | Analytics notebook (charts + written interpretation, reads views only) | `analytics.ipynb` | To build |
 | Presentation (client and API, architecture decisions, pipeline demo, key answers) | To be added | To build |
@@ -43,7 +43,7 @@ A data pipeline that pulls financial data for the ten largest U.S. banks from th
 |---|---|---|---|---|
 | 1 | `ingestion.ipynb` | SEC EDGAR API | `data/bronze/` | Built: logging, manifest per pull, resume, older filings, calendar copy |
 | 2 | `bronzeToSilver.ipynb` | Bronze | `data/silver/` | Built: 7 tables, quality-checked before writing ([ERD](docs/ERD/silver/)) |
-| 3 | `silverToGold.ipynb` | Silver | `data/gold/` | Not started |
+| 3 | `silverToGold.ipynb` | Silver | `data/gold/` | Built: 10 tables, quality-checked before writing ([ERD](docs/ERD/gold/)) |
 | 4 | `goldToSQL.ipynb` | Gold | SQL Server | Not started |
 | 5 | SQL analysis + analytics notebook | SQL Server views | Answers and charts | Not started |
 

@@ -41,7 +41,7 @@ Table "bronzeToSilver.ipynb" [note: 'Flattens, types, cleans; reads every comple
   logs log
 }
 
-Table "silverToGold.ipynb" [note: 'Planned: Periodic forms only, 2015+, one value per period, Q4 calculated, ratios, star-schema tables'] {
+Table "silverToGold.ipynb" [note: 'Periodic forms only, 2015+, one value per period, Q4 calculated, ratios, star-schema tables'] {
   reads input
   tag_map input
   writes output
@@ -76,7 +76,7 @@ Table "Silver" [note: 'data/silver/<table>.parquet | cleaned, typed, normalized 
   calendar_day parquet
 }
 
-Table "Gold" [note: 'Planned: data/gold/<table>.parquet | star schema around the questions | replaced every run | see docs/ERD/gold/'] {
+Table "Gold" [note: 'data/gold/<table>.parquet | star schema around the questions | replaced every run | see docs/ERD/gold/'] {
   "dim_bank, dim_date, dim_measure, lkp_form_type, lkp_period_type" parquet
   fact_financial_value parquet
   fact_quarterly_financials parquet

@@ -1,6 +1,6 @@
 # Architecture
 
-How data will move from the SEC EDGAR API (and the client's business calendar CSV) through Bronze, Silver and Gold into SQL Server, and on to views, SQL analysis and charts. Steps 1 (ingestion) and 2 (Bronze → Silver) exist today; the rest is the plan.
+How data will move from the SEC EDGAR API (and the client's business calendar CSV) through Bronze, Silver and Gold into SQL Server, and on to views, SQL analysis and charts. Steps 1 (ingestion), 2 (Bronze → Silver) and 3 (Silver → Gold) exist today; the rest is the plan.
 
 ![Architecture diagram](architecture.png)
 
@@ -21,10 +21,10 @@ How data will move from the SEC EDGAR API (and the client's business calendar CS
 |---|---|---|---|---|
 | 1 | `ingestion.ipynb` | SEC EDGAR API (`companyfacts`, `submissions`, `filings.files`); business calendar CSV (copied unchanged) | `data/bronze/<source>/<endpoint>/<pull_id>/` + `data/bronze/_manifests/<pull_id>.json` | Built: logging, manifests, resume, `filings.files`, calendar copy |
 | 2 | `bronzeToSilver.ipynb` | Every complete Bronze pull, `reference/form_types.csv` | `data/silver/<table>.parquet` (6 SEC tables + `calendar_day`) | Built: reads complete pulls, newest pull wins, cleans the calendar, quality checks before writing ([Silver ERD](../ERD/silver/silver_erd.md), [data dictionary](../ERD/silver/silver_data_dictionary.md)) |
-| 3 | `silverToGold.ipynb` | Silver, `reference/measure_tag_map.csv` | `data/gold/<table>.parquet` (star schema) | Designed ([Gold ERD](../ERD/gold/gold_erd.md)) |
+| 3 | `silverToGold.ipynb` | Silver, `reference/measure_tag_map.csv` | `data/gold/<table>.parquet` (star schema, 10 tables) | Built: one value per period, Q4 calculated, ratios, quality checks before writing ([Gold ERD](../ERD/gold/gold_erd.md)) |
 | 4 | `goldToSQL.ipynb` | Gold files | SQL Server `BankFinancials` (tables, lookups, views) | Not started |
 | 5 | `sql/views.sql`, `sql/analysis.sql`, `analytics.ipynb` | SQL Server views | Answers (SQL) and charts (Python, views only) | Not started |
-| all | every step | | `logs/transformation_log.csv` (appended, never cleared) | Working: written by steps 1 and 2 |
+| all | every step | | `logs/transformation_log.csv` (appended, never cleared) | Working: written by steps 1, 2 and 3 |
 
 ## Design decisions the diagram shows
 
@@ -37,4 +37,4 @@ How data will move from the SEC EDGAR API (and the client's business calendar CS
 | Secrets only in `.env` | No keys, emails or server names in notebooks or GitHub |
 | Analytics will read views, never Gold files | One source of truth for answers: the database the analysts use |
 | One log for every step | Any number is traceable back to the API call that produced it |
-| Business calendar CSV goes through Bronze like the API data | It is treated like any other source: copied unchanged to Bronze, cleaned in Silver (`calendar_day`), and will be joined in Gold via `dim_date` |
+| Business calendar CSV goes through Bronze like the API data | It is treated like any other source: copied unchanged to Bronze, cleaned in Silver (`calendar_day`), and joined in Gold via `dim_date` |

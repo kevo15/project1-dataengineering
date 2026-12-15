@@ -1,16 +1,16 @@
 # Gold Layer Data Model
 
-The Gold layer will turn the normalized Silver tables into a **star schema** shaped around the client's questions. Dimensions will describe (which bank, which date, which measure, which form); fact tables will hold the numbers, already filtered, de-duplicated and calculated, so I can answer each question with one `SELECT` from one table.
+The Gold layer turns the normalized Silver tables into a **star schema** shaped around the client's questions. Dimensions describe (which bank, which date, which measure, which form); fact tables hold the numbers, already filtered, de-duplicated and calculated, so I can answer each question with one `SELECT` from one table.
 
 - Editable source: [`gold_erd.dbml`](gold_erd.dbml) (paste into dbdiagram.io)
 - Image: [`gold_erd.png`](gold_erd.png) (exported from dbdiagram.io)
 - Column-level detail: [`gold_data_dictionary.md`](gold_data_dictionary.md)
-- Model it will be built from: [`../silver/silver_erd.md`](../silver/silver_erd.md)
+- Model it is built from: [`../silver/silver_erd.md`](../silver/silver_erd.md)
 - Tag choices per bank: [`reference/measure_tag_map.csv`](../../../reference/measure_tag_map.csv)
 
-**Questions it will answer:** 1, 2, 3, 5, 6 and 9 (the brief requires at least 4). Questions 4, 7 and 8 will be left out; see [What will be left out](#what-will-be-left-out).
+**Questions it answers:** 1, 2, 3, 5, 6 and 9 (the brief requires at least 4). Questions 4, 7 and 8 are left out; see [What is left out](#what-is-left-out).
 
-Gold has not been built yet; `silverToGold.ipynb` will build it. The design checks below come from exploring the raw Bronze data (`explore.ipynb`, pull `2026-12-02T163238`). Row counts are estimates by arithmetic: 10 banks, 2015-Q1 to 2026-Q3 (47 quarters, 11 full years); `fact_financial_value` also holds 2014, so 51 quarter-ends and 12 years: 10 × (51 quarterly + 12 annual profit values, 12 annual EPS values, 3 balances × 51 quarter-ends) = 2,280.
+`silverToGold.ipynb` builds it from the Silver files and writes one Parquet file per table to `data/gold/`. Row counts below are from the runs on 2026-12-14 (`2026-12-14T212416` and `2026-12-14T212440`, identical), printed by the notebook and logged in `logs/transformation_log.csv`. The design checks come from exploring the raw Bronze data (`explore.ipynb`, pull `2026-12-02T163238`). Before the build, `fact_financial_value` was estimated at about 2,280 rows by arithmetic; the real 2,652 is higher mainly because quarterly EPS values are kept too (405 rows).
 
 ## Diagram
 
@@ -21,14 +21,14 @@ Gold has not been built yet; `silverToGold.ipynb` will build it. The design chec
 | Table | One row is one... | Primary key | Rows | Source |
 |---|---|---|---|---|
 | `dim_bank` | bank | `cik` | 10 | Silver `company` + `company_ticker` |
-| `dim_date` | calendar date | `calendar_date` | one per day | Generated for 2014-01-01 to 2026-12-31; `fiscal_year` from Silver `calendar_day` |
+| `dim_date` | calendar date | `calendar_date` | 4,748 | Generated for 2014-01-01 to 2026-12-31; `fiscal_year` from Silver `calendar_day` |
 | `dim_measure` | business measure | `measure_name` | 5 | `reference/measure_tag_map.csv` |
-| `lkp_form_type` | SEC form code | `form` | as Silver | Silver `form_type` |
+| `lkp_form_type` | SEC form code | `form` | 135 | Silver `form_type` |
 | `lkp_period_type` | period type code (`Q`, `FY`, `I`) | `period_type` | 3 | Project rule (the period-length rule below) |
-| `fact_financial_value` | clean value for one bank, measure and period | `cik` + `measure_name` + `period_type` + `period_end` | ~2,300 | Silver `fact`, after the Gold rules below |
-| `fact_quarterly_financials` | bank + quarter | `cik` + `quarter_end` | ~470 | `fact_financial_value` (`Q` and quarter-end `I` rows), pivoted |
-| `fact_annual_metrics` | bank + year | `cik` + `calendar_year` | ~110 | `fact_financial_value` (`FY` and year-end `I` rows) |
-| `fact_filing` | periodic filing (10-K, 10-Q, amendments) | `accession_number` | ~470 (108 today) | Silver `filing` |
+| `fact_financial_value` | clean value for one bank, measure and period | `cik` + `measure_name` + `period_type` + `period_end` | 2,652 | Silver `fact`, after the Gold rules below |
+| `fact_quarterly_financials` | bank + quarter | `cik` + `quarter_end` | 467 | `fact_financial_value` (`Q` and quarter-end `I` rows), pivoted |
+| `fact_annual_metrics` | bank + year | `cik` + `calendar_year` | 110 | `fact_financial_value` (`FY` and year-end `I` rows) |
+| `fact_filing` | periodic filing (10-K, 10-Q, amendments) | `accession_number` | 474 | Silver `filing` |
 | `agg_fiscal_year_income` | bank + client fiscal year | `cik` + `fiscal_year` | 20 | `fact_quarterly_financials` + `dim_date.fiscal_year` |
 
 ## Relationships
@@ -42,29 +42,29 @@ Gold has not been built yet; `silverToGold.ipynb` will build it. The design chec
 | A form type classifies many filings | `form` | 1 : many |
 | A period type classifies many values | `period_type` | 1 : many |
 
-**There is no many-to-many**, as in Silver. `fact_annual_metrics` and `agg_fiscal_year_income` will be keyed on a year rather than a date, so they join to `dim_bank` only.
+**There is no many-to-many**, as in Silver. `fact_annual_metrics` and `agg_fiscal_year_income` are keyed on a year rather than a date, so they join to `dim_bank` only.
 
 ## Why this model
 
-**Why the same keys as Silver.** Silver will use the SEC's own keys (`cik`, `accession_number`), and Gold will keep them instead of adding surrogate keys. With only 10 banks and ~2,300 values there is no size reason for integer keys, and every Gold row can be joined straight back to Silver and the SEC without a lookup. Dates will be joined as real dates (`calendar_date`), the same way Silver's `calendar_day` is keyed. `dim_measure` will use its readable name (`net_income`) as its key, so fact rows explain themselves.
+**Why the same keys as Silver.** Silver uses the SEC's own keys (`cik`, `accession_number`), and Gold keeps them instead of adding surrogate keys. With only 10 banks and 2,652 values there is no size reason for integer keys, and every Gold row can be joined straight back to Silver and the SEC without a lookup. Dates are joined as real dates (`calendar_date`), the same way Silver's `calendar_day` is keyed. `dim_measure` uses its readable name (`net_income`) as its key, so fact rows explain themselves.
 
-**Why one long table first (`fact_financial_value`).** All the hard rules (keeping only periodic reports, picking one of several repeated reports, calculating Q4, choosing each bank's tag) will be applied **once**, to one table with one row per bank, measure and period. The answer tables will then be simple pivots and ratios over it. Every value will keep the tag and filing it came from (`source_tag`, `source_accession_number`) and be flagged if it was calculated or restated, so any number can be traced and spot-checked. This plays the role Silver's `fact` will play: one row per number, everything else built from it.
+**Why one long table first (`fact_financial_value`).** All the hard rules (keeping only periodic reports, picking one of several repeated reports, calculating Q4, choosing each bank's tag) are applied **once**, to one table with one row per bank, measure and period. The answer tables are then simple pivots and ratios over it. Every value keeps the tag and filing it came from (`source_tag`, `source_accession_number`) and is flagged if it was calculated or restated, so any number can be traced and spot-checked. This plays the role Silver's `fact` plays: one row per number, everything else built from it.
 
-**Why one quarterly table.** Profit (a 3-month amount) and assets, deposits and equity (balances on the quarter-end date) share the same grain, bank + quarter. One wide table will answer questions 1 and 2 and feed question 9.
+**Why one quarterly table.** Profit (a 3-month amount) and assets, deposits and equity (balances on the quarter-end date) share the same grain, bank + quarter. One wide table answers questions 1 and 2 and feeds question 9.
 
-**Why `bank_name` and `quarter_label` are copied onto fact rows.** Most questions then need no join at all. Gold will be rebuilt from Silver on every run, so the copies can't drift from `dim_bank` and `dim_date`.
+**Why `bank_name` and `quarter_label` are copied onto fact rows.** Most questions then need no join at all. Gold is rebuilt from Silver on every run, so the copies can't drift from `dim_bank` and `dim_date`.
 
-**Why a measure dimension.** A *measure* is the business idea (net income); a *tag* is the name a bank used in its filing (`NetIncomeLoss`, `ProfitLoss`). Banks differ, so the tag choice is data, not code: `reference/measure_tag_map.csv` is reviewable in Git and will be read when Gold is built, the same way `reference/form_types.csv` will feed Silver's `form_type`. The tag actually used will be kept on every value as `source_tag`.
+**Why a measure dimension.** A *measure* is the business idea (net income); a *tag* is the name a bank used in its filing (`NetIncomeLoss`, `ProfitLoss`). Banks differ, so the tag choice is data, not code: `reference/measure_tag_map.csv` is reviewable in Git and is read when Gold is built, the same way `reference/form_types.csv` feeds Silver's `form_type`. The tag actually used is kept on every value as `source_tag`.
 
-**Why `dim_date` comes from the business calendar.** The client's fiscal year runs July to June, so only its calendar can say which fiscal year a quarter belongs to. `dim_date` will be generated for every day in scope and take `fiscal_year` from Silver `calendar_day`. Question 9 is then: quarterly profit → `dim_date.fiscal_year` → sum the four quarters. Generating the dates (rather than copying `calendar_day`) will keep every date present even on the 3 days missing from the client's file.
+**Why `dim_date` comes from the business calendar.** The client's fiscal year runs July to June, so only its calendar can say which fiscal year a quarter belongs to. `dim_date` is generated for every day in scope and takes `fiscal_year` from Silver `calendar_day`. Question 9 is then: quarterly profit → `dim_date.fiscal_year` → sum the four quarters. Generating the dates (rather than copying `calendar_day`) keeps every date present even on the 3 days missing from the client's file.
 
-**Why `dim_date` starts in 2014.** The 2015 rows need 2014 values: the 2014-12-31 balances for 2015 average assets and equity, 2014 quarter-ends for 2015 year-over-year growth, and 2014 EPS for the 2015 EPS change. `fact_financial_value` will keep 2014 for these comparisons; the answer tables will start in 2015.
+**Why `dim_date` starts in 2014.** The 2015 rows need 2014 values: the 2014-12-31 balances for 2015 average assets and equity, 2014 quarter-ends for 2015 year-over-year growth, and 2014 EPS for the 2015 EPS change. `fact_financial_value` keeps 2014 for these comparisons; the answer tables start in 2015.
 
-**Why `fact_filing` will only hold periodic reports.** Question 6 is about 10-K and 10-Q timing. The other 90,000+ filings (mostly `424B2` bond paperwork) answer no chosen question.
+**Why `fact_filing` only holds periodic reports.** Question 6 is about 10-K and 10-Q timing. The other 567,000+ filings (mostly `424B2` bond paperwork) answer no chosen question.
 
-## What will be left out
+## What is left out
 
-**Rule:** Gold will keep only what a chosen question needs. Everything else will stay in Silver, where it can be added later without touching Bronze.
+**Rule:** Gold keeps only what a chosen question needs. Everything else stays in Silver, where it can be added later without touching Bronze.
 
 | Silver data | Plan | Reason |
 |---|---|---|
@@ -84,18 +84,20 @@ Gold has not been built yet; `silverToGold.ipynb` will build it. The design chec
 
 ## Transformation rules the model assumes
 
-These are the rules `silverToGold.ipynb` will apply so the data fits this model.
+These are the rules `silverToGold.ipynb` applies so the data fits this model.
 
 | Rule | Why |
 |---|---|
-| Tags chosen per bank from `measure_tag_map.csv`: a bank's own rows override the all-bank rows; within them, lowest `priority` wins for each period | PNC and Truist report profit as `ProfitLoss`; Truist reports equity under a longer tag |
+| Tags chosen per bank from `measure_tag_map.csv`: a bank's own rows override the all-bank rows (each of the five measures has one tag per bank, so the map's `priority` column isn't needed) | PNC and Truist report profit as `ProfitLoss`; Truist reports equity under a longer tag |
 | Only facts from 10-K, 10-Q, 10-K/A, 10-Q/A (`lkp_form_type.is_periodic_report`) | 8-Ks and proxy statements repeat numbers, sometimes rounded |
 | Period type by length: **Q** = 80–100 days, **FY** = 350–380 days, **I** = no start date | Keeps 3-month, year-to-date and full-year values apart |
+| The period type must suit the measure: balances are **I**; net income and EPS are **Q** or **FY** | A profit with no start date can't be placed in a quarter |
+| Every period ends on a calendar quarter end (03-31, 06-30, 09-30, 12-31) | Every value then has a quarter to belong to |
 | One value per bank + measure + period type + period end: the **most recently filed**; ties → 10-K over 10-Q, then highest accession number | Uses restatements (the bank's current view of its history). In the raw data, 336 of 3,572 repeated periods disagree, so the choice matters; restated rows are flagged |
 | Q4 = FY − Q1 − Q2 − Q3 when no 3-month Q4 was reported and all four inputs exist; additive measures only (net income, not EPS or balances) | Only Citigroup (2015–21), Morgan Stanley (2015–20) and Capital One (2015–16) ever report Q4. |
 | Missing stays missing (NULL), never zero | Citigroup 2026 Q1–Q3 aren't in companyfacts; a zero would read as a real result |
 | Any ratio or growth with a NULL or zero denominator is NULL | No divide-by-zero, no infinite growth |
-| Values outside the Silver sanity ranges are excluded and counted in the log | Silver will keep filer errors as reported; Gold shouldn't chart them |
+| Impossible values are excluded and each one logged: a balance ≤ 0, diluted EPS outside −100 to 100, or a dollar amount of 10 trillion or more | Silver keeps filer errors as reported; Gold shouldn't chart them |
 | ROA / ROE use the average of prior and current year-end assets / equity | Standard definition; less distorted by one year-end balance |
 | EPS change = (this year − last year) ÷ \|last year\| | Correct sign when the prior year was a loss |
 | Year-over-year growth joins to the quarter end one year earlier, not the row above | A missing quarter gives NULL instead of comparing the wrong quarters |
@@ -103,9 +105,9 @@ These are the rules `silverToGold.ipynb` will apply so the data fits this model.
 | Fiscal-year profit = sum of the 4 quarters whose `quarter_end` falls in the fiscal year; NULL if fewer than 4 | A partial year must not look like a low year |
 | Every table replaced on each run | Idempotent, like Silver |
 
-Every table will also get a lineage column, `loaded_at` (when Gold wrote it), as Silver will.
+Every table also gets a lineage column, `loaded_at` (when Gold wrote it), as in Silver.
 
 ## Business questions, findings and open items
 
-How each table will answer the client's questions, what the data check found, and open items are in the data dictionary:
+How each table answers the client's questions, what the data check found, and open items are in the data dictionary:
 [`gold_data_dictionary.md` → Business Questions and Open Items](gold_data_dictionary.md#business-questions-and-open-items).
